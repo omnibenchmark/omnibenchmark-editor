@@ -7,7 +7,11 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         working-directory: vscode
@@ -21,10 +25,14 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
-      # VS Code needs a display.
-      - run: xvfb-run -a npm run test:vscode
+      # On Linux, VS Code needs a display.
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:vscode
+      - if: runner.os != 'Linux'
+        run: npm run test:vscode
       - run: npm run package
-      - uses: actions/upload-artifact@v4
+      - if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
         with:
           name: vsix
           path: vscode/*.vsix

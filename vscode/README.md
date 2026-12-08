@@ -72,6 +72,10 @@ npm run test:vscode   # in a downloaded VS Code, with a stand-in for ob
 npm run package       # omnibenchmark-<version>.vsix
 ```
 
+To format, lint and type-check before every commit, install
+[pre-commit](https://pre-commit.com) and run `pre-commit install` once at the
+top of the repository.
+
 `OB=/path/to/ob npm test` also runs the unit tests that call a real `ob`.
 Press F5 in this folder to start VS Code with the extension.
 

@@ -1,0 +1,23 @@
+# Runs before each commit, once installed with `pre-commit install`.
+# See https://pre-commit.com
+repos:
+  - repo: local
+    hooks:
+      - id: vscode-format
+        name: vscode, format (prettier)
+        entry: npm --prefix vscode run format
+        language: system
+        files: ^vscode/
+        pass_filenames: false
+      - id: vscode-lint
+        name: vscode, lint (eslint)
+        entry: npm --prefix vscode run eslint
+        language: system
+        files: ^vscode/.*\.(ts|mjs)$
+        pass_filenames: false
+      - id: vscode-types
+        name: vscode, types (tsc)
+        entry: npm --prefix vscode run typecheck
+        language: system
+        files: ^vscode/.*\.ts$
+        pass_filenames: false

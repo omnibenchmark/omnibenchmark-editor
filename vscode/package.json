@@ -106,8 +106,10 @@
     "package": "vsce package --no-dependencies",
     "vscode:prepublish": "npm run compile",
     "test:vscode": "npm run compile && node out/test/integration/runTest.js",
-    "lint": "eslint . && prettier --check .",
-    "format": "prettier --write ."
+    "lint": "npm run eslint && prettier --check .",
+    "format": "prettier --write .",
+    "eslint": "eslint .",
+    "typecheck": "tsc -p . --noEmit"
   },
   "devDependencies": {
     "@types/node": "^20.11.0",

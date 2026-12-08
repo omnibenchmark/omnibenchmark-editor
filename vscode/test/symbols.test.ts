@@ -223,6 +223,16 @@ test("what is left open above ends where the plan goes on", () => {
   assert.equal(at(inStage("    name: 'abc\n  - id: t\n    inputs: [¦")), "output");
   // One that is closed, on a later line, still is one scalar.
   assert.equal(at(inStage('    name: "abc\n      over: ¦"\n')), undefined);
+  // After an anchor or a tag, and under a key in quotes.
+  assert.equal(at(inStage("    over: &a ¦")), "capture");
+  assert.equal(at(inStage("    over: !!str ¦")), "capture");
+  assert.equal(at(inStage("    inputs:\n      - &a ¦")), "output");
+  assert.equal(
+    at(
+      'stages:\n  - id: s\n    "modules":\n      - id: m\n        software_environment: ¦',
+    ),
+    "environment",
+  );
   // The start of a line is that line, not the end of the one above.
   assert.equal(at(inStage("    inputs:\n¦")), undefined);
 });

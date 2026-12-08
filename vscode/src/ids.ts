@@ -269,7 +269,11 @@ export class PlanIds
       const item = new vscode.CompletionItem(symbol.id, ICONS[kind]);
       item.range = replace;
       // A label is a key: its value follows.
-      if (kind === "label" && text[word.end] !== ":") {
+      // Not inside quotes, where it would land in the key, and not where
+      // the colon is there already.
+      const quoted = /["']/.test(text[word.start - 1] ?? "");
+      const colon = /^[ \t]*:/.test(text.slice(word.end));
+      if (kind === "label" && !quoted && !colon) {
         item.insertText = `${symbol.id}: `;
       }
       item.detail = symbol.container ? `${kind} of stage ${symbol.container}` : kind;

@@ -107,7 +107,7 @@ function blockAncestors(text: string, lineStart: number, line: string): string[]
     // In `- key: value` the key is as deep as what follows the dash.
     const afterDashes = content.replace(/^(-\s+)+/, "");
     const keyIndent = candidate.length - afterDashes.length;
-    const key = new RegExp(`^(${KEY})\\s*:`).exec(afterDashes);
+    const key = new RegExp(`^["']?(${KEY})["']?\\s*:`).exec(afterDashes);
     if (key && (keyIndent < threshold || (!item && indent === threshold))) {
       keys.push(key[1]);
     }
@@ -337,7 +337,9 @@ export function expectedAt(text: string, offset: number): Kind | undefined {
   }
   const frame = stack[stack.length - 1];
   // A value that is complete, or one with a space in it, is no id to finish.
-  if (frame.done || /\s/.test(frame.token.trimStart())) {
+  // An anchor or a tag before the value is not part of it.
+  const typed = frame.token.trimStart().replace(/^([&!]\S*\s+)+/, "");
+  if (frame.done || /\s/.test(typed)) {
     return undefined;
   }
   let lineEnd = lineStart;

@@ -19,8 +19,16 @@ jobs:
       # the version of each editor (extra-files in release-please-config.json),
       # from the commits on main. Merging that PR creates the vX.Y.Z tag and
       # the GitHub release.
+      #
+      # GitHub starts no workflow for a PR opened with the default token, and
+      # main requires the checks of vscode.yml. With the RELEASE_PLEASE_TOKEN
+      # secret (a GitHub App or fine-grained token: contents and pull requests,
+      # read and write) the release PR runs them. Without it, close and reopen
+      # the release PR to start them.
       - uses: googleapis/release-please-action@v5
         id: rp
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
 
   # Attach what users install to the GitHub release.
   vscode:

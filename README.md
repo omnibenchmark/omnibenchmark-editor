@@ -39,13 +39,16 @@ install it.
 
 The editors are released together, under one version.
 
-- Commits follow [Conventional Commits](https://www.conventionalcommits.org),
-  with the editor as scope: `feat(vscode): ...`, `fix(vscode): ...`.
+- Pull requests are squashed, and the title becomes the commit. Titles follow
+  [Conventional Commits](https://www.conventionalcommits.org), with the editor
+  as scope: `feat(vscode): ...`, `fix(vscode): ...`.
 - On every push to `main`, [release-please](https://github.com/googleapis/release-please)
   opens or updates a release PR with the next version and the entries of
   [CHANGELOG.md](CHANGELOG.md). Edit the entries there before merging.
 - Merging the release PR tags `vX.Y.Z`, creates the GitHub release and
   attaches the package of each editor.
+- The release PR runs the checks only if the `RELEASE_PLEASE_TOKEN` secret is
+  set. Without it, close and reopen the PR to start them.
 
 Before 1.0.0, a `feat` raises the minor version and a `fix` the patch.
 

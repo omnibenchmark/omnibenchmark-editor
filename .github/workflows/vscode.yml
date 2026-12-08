@@ -5,6 +5,13 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     strategy:
@@ -22,9 +29,10 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: vscode/package-lock.json
-      # The tests run a real ob, which needs `ob schema`. It comes from the
-      # first of these that installs: the branch of omnibenchmark#447, which
-      # is gone once merged; then main; then the latest release.
+      # The tests run a real ob, which needs `ob schema` and
+      # `ob describe plan --symbols`. It comes from the first of these that
+      # installs: the branches of omnibenchmark#452 and #447, which are gone
+      # once merged; then main; then the latest release.
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -47,6 +55,7 @@ jobs:
           done
           ob --version
           ob schema --help
+          ob describe plan --help | grep -q -- --symbols
       - run: npm ci
       - name: The extension has the version of the repository
         run: test "$(jq -r '."."' ../.release-please-manifest.json)" = "$(jq -r .version package.json)"

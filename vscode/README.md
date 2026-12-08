@@ -16,7 +16,7 @@ plans (`benchmark.yaml`) as you type.
   it is named, and hover says what it is.
 
 The extension checks nothing itself. It runs the `ob` you have installed, so
-the editor reports what `ob run` would, for the version you use.
+the editor reports what `ob validate plan` reports, for the version you use.
 
 ## Requirements
 
@@ -35,7 +35,11 @@ pixi, conda or virtual environments on its own.
 
 - Start the editor from a shell where `ob` runs, for example after
   `conda activate omnibenchmark` or inside `pixi shell`: `code .`
-- Or set `omnibenchmark.obPath` to the executable.
+- Or set `omnibenchmark.obPath` to the absolute path of the executable. A
+  workspace may set it too, so the extension is off in a workspace you have
+  not trusted.
+
+The extension looks for `ob` when you open the first plan, not before.
 
 The language status item of a YAML file (`{}` in the status bar) shows the
 version in use. Run **OmniBenchmark: Find ob Again and Reload the Schema**
@@ -45,8 +49,9 @@ after you install or upgrade `ob`.
 
 A YAML file is a plan if its name matches `omnibenchmark.plans.include`
 (default `**/benchmark*.{yaml,yml}`), or if it has the top-level keys
-`stages:` and `software_backend:`. To check any other file once, run
-**OmniBenchmark: Validate This File as a Plan**.
+`stages:` and `software_backend:`. To check any other `.yaml` or `.yml` file,
+run **OmniBenchmark: Validate This File as a Plan**: it is then checked like
+a plan until you close it.
 
 ## Settings
 
@@ -66,8 +71,11 @@ A YAML file is a plan if its name matches `omnibenchmark.plans.include`
   for those, so each shows once, and keeps `ob`'s quick fixes for them.
 - A field that the `api_version` of the plan does not have is reported by
   both, so it may show twice.
-- `ob` lists the ids of a plan only while it is valid YAML. While a line is
-  half typed, completion offers the ids of the last text `ob` could read.
+- `ob` lists the ids of a plan only while it is valid YAML, and it is asked
+  a moment after you stop typing. Until it answers, and while a line is half
+  typed, completion offers the ids of the last text `ob` could read.
+- The ids are listed whatever `omnibenchmark.validate.run` says: that
+  setting is for the diagnostics.
 - A plan with a `# yaml-language-server: $schema=...` line keeps the schema
   that line names.
 

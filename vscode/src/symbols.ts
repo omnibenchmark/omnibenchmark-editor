@@ -79,29 +79,6 @@ export function wordAt(text: string, offset: number): { start: number; end: numb
   return { start, end };
 }
 
-/** The keys in `prefix` that open a `{` or `[` still open at its end. */
-function openFlowKeys(prefix: string): string[] {
-  const keys: string[] = [];
-  const opener = new RegExp(`(${KEY})\\s*:\\s*[\\[{]`, "g");
-  for (const match of prefix.matchAll(opener)) {
-    let depth = 0;
-    for (const ch of prefix.slice(match.index + match[0].length - 1)) {
-      if (ch === "{" || ch === "[") {
-        depth++;
-      } else if (ch === "}" || ch === "]") {
-        depth--;
-      }
-      if (depth === 0) {
-        break;
-      }
-    }
-    if (depth > 0) {
-      keys.push(match[1]);
-    }
-  }
-  return keys;
-}
-
 /**
  * The keys that the line at `lineStart` is nested in, the nearest first, by
  * the indentation of the lines above it.
@@ -112,7 +89,9 @@ function blockAncestors(text: string, lineStart: number, line: string): string[]
   let threshold = indentOf(line);
   // A list may sit at the indentation of its key: `inputs:\n- a`.
   let orEqual = line.trimStart().startsWith("-");
-  const above = text.slice(0, Math.max(lineStart - 1, 0)).split(/\r\n|\r|\n/);
+  const above = text.slice(0, lineStart).split(/\r\n|\r|\n/);
+  // The last piece is the line itself, still empty.
+  above.pop();
   for (let i = above.length - 1; i >= 0 && (threshold > 0 || orEqual); i--) {
     const candidate = above[i];
     const content = candidate.trimStart();
@@ -140,35 +119,183 @@ function blockAncestors(text: string, lineStart: number, line: string): string[]
 
 /** The kind that the value of `key` names, inside `ancestors`. */
 function kindOfValue(key: string, ancestors: string[]): Kind | undefined {
+  const parent = ancestors[0];
   switch (key) {
     case "inputs":
-      return "output";
+      return parent === "stages" || parent === "metric_collectors"
+        ? "output"
+        : undefined;
     case "entries":
-      return ancestors.includes("inputs") ? "output" : undefined;
+      return parent === "inputs" ? "output" : undefined;
     case "from":
-      return ancestors.includes("gather") ? "output" : undefined;
+      return parent === "gather" ? "output" : undefined;
     case "group_by":
-      return ancestors.includes("gather") ? "stage" : undefined;
+      return parent === "gather" ? "stage" : undefined;
     case "software_environment":
-      return "environment";
+      return parent === "modules" || parent === "metric_collectors"
+        ? "environment"
+        : undefined;
     case "env":
-      return ancestors[0] === "validators" ? "environment" : undefined;
+      return parent === "validators" && ancestors.length === 1
+        ? "environment"
+        : undefined;
     case "exclude":
-      return "module";
+      return parent === "modules" ? "module" : undefined;
     case "over":
-      return "capture";
+      return parent === "stages" ? "capture" : undefined;
     default:
       return undefined;
   }
 }
 
 /** The kind that a key of the mapping under `key` names. */
-function kindOfKey(key: string, ancestors: string[]): Kind | undefined {
+function kindOfKey(key: string | undefined, ancestors: string[]): Kind | undefined {
   // A stage lists the labels it provides; a module maps them to values.
-  if (key === "requires" || (key === "provides" && ancestors.includes("modules"))) {
-    return "label";
+  return (key === "requires" || key === "provides") && ancestors[0] === "modules"
+    ? "label"
+    : undefined;
+}
+
+/** A `[` or `{` that is still open, or the line itself for `open: ""`. */
+interface Frame {
+  open: "[" | "{" | "";
+  /** The key whose value the collection is. */
+  opener?: string;
+  /** The key of the entry being written, once its `:` is there. */
+  key?: string;
+  /** What is written of the key, or of the value after it. */
+  token: string;
+  /** The value is complete: a quoted scalar or a collection that is closed. */
+  done: boolean;
+}
+
+/** Where the cursor is, as far as the text before it tells. */
+interface Place {
+  /** The open collections, the line first and the innermost last. */
+  stack: Frame[];
+  /** The start of the line where the outermost of them opens. */
+  lineStart: number;
+  /** The line is an item of a block list: `- ...`. */
+  dash: boolean;
+  /** In a comment or in a block scalar: no place for an id. */
+  prose: boolean;
+}
+
+const isBreak = (ch: string | undefined) => ch === "\n" || ch === "\r";
+const isSpace = (ch: string | undefined) => ch === " " || ch === "\t";
+
+/**
+ * Read `text` up to `offset`: which collections are open there, skipping
+ * what is quoted, commented or in a block scalar. Not a YAML parser: it
+ * reads text that is not YAML yet, and only as far as this needs.
+ */
+function placeAt(text: string, offset: number): Place {
+  let stack: Frame[] = [{ open: "", token: "", done: false }];
+  let lineStart = 0;
+  let dash = false;
+  let quote: string | undefined;
+  let comment = false;
+  /** The indentation of the key of a block scalar, while inside one. */
+  let scalar: number | undefined;
+  let inScalar = false;
+  let indent = 0;
+
+  for (let i = 0; i < offset; i++) {
+    const ch = text[i];
+    if (i === 0 || (isBreak(text[i - 1]) && !(text[i - 1] === "\r" && ch === "\n"))) {
+      // A new line.
+      let end = i;
+      while (end < text.length && !isBreak(text[end])) {
+        end++;
+      }
+      const line = text.slice(i, end);
+      const lineIndent = line.length - line.trimStart().length;
+      comment = false;
+      inScalar = false;
+      if (scalar !== undefined) {
+        if (line.trim() === "" || lineIndent > scalar) {
+          inScalar = true;
+          i = Math.min(end, offset) - 1;
+          continue;
+        }
+        scalar = undefined;
+      }
+      if (stack.length === 1 && quote === undefined) {
+        stack = [{ open: "", token: "", done: false }];
+        lineStart = i;
+        dash = false;
+        indent = lineIndent;
+      }
+    }
+    const frame = stack[stack.length - 1];
+    if (comment) {
+      continue;
+    }
+    if (quote !== undefined) {
+      if (quote === '"' && ch === "\\") {
+        frame.token += text[i + 1] ?? "";
+        i++;
+      } else if (ch === quote && quote === "'" && text[i + 1] === "'") {
+        frame.token += "'";
+        i++;
+      } else if (ch === quote) {
+        quote = undefined;
+        frame.done = true;
+      } else {
+        frame.token += ch;
+      }
+      continue;
+    }
+    const empty = frame.token.trim() === "";
+    const next = text[i + 1];
+    if (isBreak(ch)) {
+      if (stack.length === 1 && /^[|>][+-]?\d*$/.test(frame.token.trim())) {
+        scalar = indent;
+      }
+      frame.token += " ";
+    } else if (
+      ch === "#" &&
+      (i === 0 || isSpace(text[i - 1]) || isBreak(text[i - 1]))
+    ) {
+      comment = true;
+    } else if (
+      ch === "-" &&
+      stack.length === 1 &&
+      empty &&
+      frame.key === undefined &&
+      (next === undefined || isSpace(next) || isBreak(next))
+    ) {
+      dash = true;
+    } else if ((ch === '"' || ch === "'") && empty) {
+      quote = ch;
+      frame.token = "";
+    } else if (
+      (ch === "[" || ch === "{") &&
+      (empty || /^[&!]\S*$/.test(frame.token.trim()))
+    ) {
+      stack.push({ open: ch, opener: frame.key, token: "", done: false });
+    } else if ((ch === "]" || ch === "}") && stack.length > 1) {
+      stack.pop();
+      stack[stack.length - 1].done = true;
+    } else if (ch === "," && stack.length > 1) {
+      frame.key = undefined;
+      frame.token = "";
+      frame.done = false;
+    } else if (
+      ch === ":" &&
+      (next === undefined ||
+        isSpace(next) ||
+        isBreak(next) ||
+        (stack.length > 1 && (frame.done || ",[]{}".includes(next))))
+    ) {
+      frame.key = frame.token.trim();
+      frame.token = "";
+      frame.done = false;
+    } else {
+      frame.token += ch;
+    }
   }
-  return undefined;
+  return { stack, lineStart, dash, prose: comment || inScalar };
 }
 
 /**
@@ -176,42 +303,54 @@ function kindOfKey(key: string, ancestors: string[]): Kind | undefined {
  * `inputs:` an output, after `software_environment:` an environment.
  */
 export function expectedAt(text: string, offset: number): Kind | undefined {
-  const lineStart = text.lastIndexOf("\n", offset - 1) + 1;
-  let lineEnd = text.indexOf("\n", offset);
-  lineEnd = lineEnd === -1 ? text.length : lineEnd;
-  const line = text.slice(lineStart, lineEnd);
-  const prefix = text.slice(lineStart, offset);
-  if (/(^|\s)#/.test(prefix)) {
+  const { stack, lineStart, dash, prose } = placeAt(text, offset);
+  if (prose) {
     return undefined;
   }
-  const flow = openFlowKeys(prefix);
-  const ancestors = [...flow.reverse(), ...blockAncestors(text, lineStart, line)];
+  const frame = stack[stack.length - 1];
+  // A value that is complete, or one with a space in it, is no id to finish.
+  if (frame.done || /\s/.test(frame.token.trimStart())) {
+    return undefined;
+  }
+  let lineEnd = lineStart;
+  while (lineEnd < text.length && !isBreak(text[lineEnd])) {
+    lineEnd++;
+  }
+  const line = text.slice(lineStart, Math.max(lineEnd, lineStart));
+  // The keys around the cursor, the nearest first: of the collections open
+  // on the line, then of the lines above it.
+  const ancestors = [
+    ...stack
+      .slice(1)
+      .reverse()
+      .map((open) => open.opener)
+      .filter((key) => key !== undefined),
+    ...blockAncestors(text, lineStart, line),
+  ];
   // The free keys of a parameter are not the keys of the plan.
   if (ancestors.includes("parameters")) {
     return undefined;
   }
-
-  // `key: value`, the cursor in the value, also inside a flow list.
-  const value = new RegExp(`(${KEY})\\s*:\\s*(\\[[^\\]]*|[^,{}\\[\\]]*)$`).exec(prefix);
-  if (value) {
-    const key = value[1];
-    const within = ancestors[0] === key ? ancestors.slice(1) : ancestors;
-    return kindOfValue(key, within);
+  if (frame.open === "[") {
+    // An item of the list, unless it is a `key: value` of its own.
+    return frame.key === undefined && frame.opener !== undefined
+      ? kindOfValue(frame.opener, ancestors.slice(1))
+      : undefined;
   }
-  // `key: {a: 1, |`: the cursor where a key of the flow mapping goes.
-  const flowKey = new RegExp(`(${KEY})\\s*:\\s*\\{([^{}]*)$`).exec(prefix);
-  if (flowKey) {
-    const typed = flowKey[2].slice(flowKey[2].lastIndexOf(",") + 1);
-    return typed.includes(":") ? undefined : kindOfKey(flowKey[1], ancestors.slice(1));
+  if (frame.open === "{") {
+    const outside = frame.opener === undefined ? ancestors : ancestors.slice(1);
+    return frame.key !== undefined
+      ? kindOfValue(frame.key, ancestors)
+      : kindOfKey(frame.opener, outside);
   }
-  // A line of its own under a key: an item of its list, or a key of its mapping.
-  const content = prefix.trimStart();
-  if (content.includes(":") || ancestors.length === 0) {
+  if (frame.key !== undefined) {
+    return kindOfValue(frame.key, ancestors);
+  }
+  // A line of its own under a key: an item of its list after a dash, else a
+  // key of its mapping.
+  const [parent, ...rest] = ancestors;
+  if (parent === undefined) {
     return undefined;
   }
-  const [parent, ...rest] = ancestors;
-  return content.startsWith("-") || content === ""
-    ? (kindOfValue(parent, rest) ??
-        (content === "" ? kindOfKey(parent, rest) : undefined))
-    : kindOfKey(parent, rest);
+  return dash ? kindOfValue(parent, rest) : kindOfKey(parent, rest);
 }

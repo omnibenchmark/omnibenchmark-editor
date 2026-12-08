@@ -10,6 +10,10 @@
     "url": "https://github.com/omnibenchmark/omnibenchmark-editor.git",
     "directory": "vscode"
   },
+  "homepage": "https://github.com/omnibenchmark/omnibenchmark-editor/tree/main/vscode#readme",
+  "bugs": {
+    "url": "https://github.com/omnibenchmark/omnibenchmark-editor/issues"
+  },
   "engines": {
     "vscode": "^1.85.0"
   },
@@ -25,6 +29,16 @@
   "activationEvents": [
     "onLanguage:yaml"
   ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "The extension runs the ob executable, which a workspace setting may name."
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "ob reads plans from the local file system."
+    }
+  },
   "main": "./out/src/extension.js",
   "contributes": {
     "commands": [

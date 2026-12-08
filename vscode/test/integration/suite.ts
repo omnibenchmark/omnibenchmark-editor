@@ -17,9 +17,12 @@ function ours(uri: vscode.Uri): vscode.Diagnostic[] {
   return vscode.languages.getDiagnostics(uri).filter((d) => d.source === "ob");
 }
 
-async function until<T>(what: string, read: () => T | undefined): Promise<T> {
+async function until<T>(
+  what: string,
+  read: () => T | undefined | Promise<T | undefined>,
+): Promise<T> {
   for (let tries = 0; tries < 100; tries++) {
-    const value = read();
+    const value = await read();
     if (value !== undefined) {
       return value;
     }
@@ -118,8 +121,10 @@ async function saysWhenObIsNotThere(): Promise<void> {
   const before = config.get<string>("obPath");
   await config.update("obPath", "/nowhere/ob");
   await vscode.commands.executeCommand("omnibenchmark.reload");
-  // No ob: nothing new is reported, and the editor keeps working.
+  // No ob: what the one before found is not shown as if it still held.
+  assert.deepEqual(ours(document.uri), []);
   await vscode.commands.executeCommand("omnibenchmark.validate");
+  assert.deepEqual(ours(document.uri), []);
   await config.update("obPath", before);
   await vscode.commands.executeCommand("omnibenchmark.reload");
   assert.deepEqual(codes(await diagnosticsOf(document)), ALL);
@@ -133,7 +138,7 @@ async function listsIds(): Promise<boolean> {
   return (await ob.probe(obPath!)).symbols;
 }
 
-/** The position of the `nth` `word` on `line`, a character into it. */
+/** The position of the last `word` on `line`, a character into it. */
 function inside(
   document: vscode.TextDocument,
   line: number,
@@ -161,8 +166,9 @@ async function goesToWhereAnIdIsDeclared(): Promise<void> {
   assert.deepEqual(places(document, await definition(14, "counts")), ["13: counts"]);
   // After the emoji: ob counts it as one column, the editor as two.
   assert.deepEqual(places(document, await definition(10, "host")), ["7: host"]);
-  // A key of the plan is no id.
+  // A key of the plan is no id, nor is a word that only reads like one.
   assert.deepEqual(await definition(14, "inputs"), []);
+  assert.deepEqual(await definition(4, "host"), []);
 }
 
 async function saysWhatAnIdIsAndWhereItIsNamed(): Promise<void> {
@@ -230,6 +236,33 @@ async function completesIdsWhileThePlanIsNotYaml(): Promise<void> {
     offered.filter((item) => item.detail?.startsWith("output")),
     [],
   );
+  await vscode.commands.executeCommand("workbench.action.files.revert");
+}
+
+async function completesAnIdThatWasJustDeclared(): Promise<void> {
+  const document = await open("ids.yaml");
+  const edit = new vscode.WorkspaceEdit();
+  edit.insert(
+    document.uri,
+    new vscode.Position(13, 0),
+    "      - {id: fresh, path: f.json}\n",
+  );
+  edit.replace(document.uri, document.lineAt(14).range, "    inputs: [counts, ]");
+  assert.ok(await vscode.workspace.applyEdit(edit));
+  const cursor = new vscode.Position(15, "    inputs: [counts, ".length);
+  // No request primes the list: the change alone makes the extension ask ob.
+  const labels = await until("the new output among the completions", async () => {
+    const completion = await vscode.commands.executeCommand<vscode.CompletionList>(
+      "vscode.executeCompletionItemProvider",
+      document.uri,
+      cursor,
+    );
+    const outputs = completion.items
+      .filter((item) => item.detail?.startsWith("output of stage"))
+      .map((item) => String(item.label));
+    return outputs.includes("fresh") ? outputs : undefined;
+  });
+  assert.deepEqual(labels.sort(), ["counts", "fresh", "result"]);
   await vscode.commands.executeCommand("workbench.action.files.revert");
 }
 
@@ -304,6 +337,7 @@ export async function run(): Promise<void> {
     goesToWhereAnIdIsDeclared,
     saysWhatAnIdIsAndWhereItIsNamed,
     completesIdsWhileThePlanIsNotYaml,
+    completesAnIdThatWasJustDeclared,
   ];
   // An ob before `describe plan --symbols` has no ids to give.
   const lists = await listsIds();

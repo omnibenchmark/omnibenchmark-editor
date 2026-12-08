@@ -10,6 +10,10 @@ import { PlanSymbols, parseSymbols } from "./symbols";
 /** The first release with `ob validate plan --format json`. */
 export const MINIMUM_VERSION = "0.8.1";
 
+/** How long an `ob` may run, in milliseconds, before it is stopped. */
+const PROBE_TIMEOUT = 20_000;
+const RUN_TIMEOUT = 60_000;
+
 export interface Ob {
   path: string;
   version: string;
@@ -63,12 +67,20 @@ export function findOb(configured: string, envPath?: string): string | undefined
 export function run(
   obPath: string,
   args: string[],
-  options: { stdin?: string; cwd?: string; signal?: AbortSignal } = {},
+  options: {
+    stdin?: string;
+    cwd?: string;
+    signal?: AbortSignal;
+    timeout?: number;
+  } = {},
 ): Promise<RunResult> {
   return new Promise((resolve, reject) => {
+    const timeout = options.timeout ?? RUN_TIMEOUT;
     const child = spawn(obPath, args, {
       cwd: options.cwd,
       signal: options.signal,
+      // An ob that hangs, in a broken environment or on a slow disk, is stopped.
+      timeout,
       stdio: ["pipe", "pipe", "pipe"],
     });
     let stdout = "";
@@ -76,7 +88,18 @@ export function run(
     child.stdout.setEncoding("utf8").on("data", (chunk) => (stdout += chunk));
     child.stderr.setEncoding("utf8").on("data", (chunk) => (stderr += chunk));
     child.on("error", reject);
-    child.on("close", (code) => resolve({ code, stdout, stderr }));
+    child.on("close", (code, signal) => {
+      if (code === null && !options.signal?.aborted) {
+        reject(
+          new Error(
+            `ob ${args[0]} was stopped (${signal ?? "no exit code"}): ` +
+              `it may have run longer than ${timeout / 1000} s`,
+          ),
+        );
+      } else {
+        resolve({ code, stdout, stderr });
+      }
+    });
     // ob may exit before it reads all of stdin.
     child.stdin.on("error", () => undefined);
     child.stdin.end(options.stdin ?? "");
@@ -86,10 +109,10 @@ export function run(
 /** What the `ob` at `obPath` is and can do. */
 export async function probe(obPath: string): Promise<Ob> {
   const [version, validate, schema, describe] = await Promise.all([
-    run(obPath, ["--version"]),
-    run(obPath, ["validate", "plan", "--help"]),
-    run(obPath, ["schema", "--help"]),
-    run(obPath, ["describe", "plan", "--help"]),
+    run(obPath, ["--version"], { timeout: PROBE_TIMEOUT }),
+    run(obPath, ["validate", "plan", "--help"], { timeout: PROBE_TIMEOUT }),
+    run(obPath, ["schema", "--help"], { timeout: PROBE_TIMEOUT }),
+    run(obPath, ["describe", "plan", "--help"], { timeout: PROBE_TIMEOUT }),
   ]);
   if (version.code !== 0) {
     throw new Error(version.stderr.trim() || `${obPath} --version failed`);

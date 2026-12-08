@@ -43,6 +43,11 @@ const ICONS: Record<Kind, vscode.CompletionItemKind> = {
   capture: vscode.CompletionItemKind.Variable,
 };
 
+/** How long after a change the ids are asked for again. */
+const DEBOUNCE_MS = 300;
+/** How long completion waits for the ids of the text as it is now. */
+const COMPLETION_WAIT_MS = 300;
+
 export class PlanIds
   implements
     vscode.CompletionItemProvider,
@@ -52,10 +57,13 @@ export class PlanIds
 {
   private readonly listed = new Map<string, Listed>();
   private readonly running = new Map<string, Running>();
+  /** The version of a document that `ob` could not read. */
+  private readonly unreadable = new Map<string, number>();
+  private readonly timers = new Map<string, NodeJS.Timeout>();
 
   constructor(
-    /** The `ob` in use, if it lists symbols. */
-    private readonly tool: () => ob.Ob | undefined,
+    /** The `ob` in use, once it is found. */
+    private readonly tool: () => Promise<ob.Ob | undefined>,
     private readonly isPlan: (document: vscode.TextDocument) => boolean,
     private readonly log: vscode.LogOutputChannel,
   ) {}
@@ -64,24 +72,51 @@ export class PlanIds
   clear(uri?: vscode.Uri): void {
     const keys = uri
       ? [uri.toString()]
-      : [...this.running.keys(), ...this.listed.keys()];
+      : [
+          ...this.running.keys(),
+          ...this.listed.keys(),
+          ...this.timers.keys(),
+          ...this.unreadable.keys(),
+        ];
     for (const key of keys) {
+      clearTimeout(this.timers.get(key));
+      this.timers.delete(key);
       this.running.get(key)?.abort.abort();
       this.running.delete(key);
       this.listed.delete(key);
+      this.unreadable.delete(key);
     }
   }
 
+  /** `document` changed: ask for its ids once the typing pauses. */
+  changed(document: vscode.TextDocument): void {
+    const key = document.uri.toString();
+    clearTimeout(this.timers.get(key));
+    this.timers.set(
+      key,
+      setTimeout(() => {
+        this.timers.delete(key);
+        void this.refresh(document);
+      }, DEBOUNCE_MS),
+    );
+  }
+
   /** Ask `ob` for the ids of `document` as it is now. */
-  refresh(document: vscode.TextDocument): Promise<void> {
-    const tool = this.tool();
-    if (tool === undefined || !tool.symbols || !this.isPlan(document)) {
-      return Promise.resolve();
+  async refresh(document: vscode.TextDocument): Promise<void> {
+    if (!this.isPlan(document)) {
+      return;
+    }
+    const tool = await this.tool();
+    if (tool === undefined || !tool.symbols || document.isClosed) {
+      return;
     }
     const key = document.uri.toString();
     const version = document.version;
-    if (this.listed.get(key)?.version === version) {
-      return Promise.resolve();
+    if (
+      this.listed.get(key)?.version === version ||
+      this.unreadable.get(key) === version
+    ) {
+      return;
     }
     const current = this.running.get(key);
     if (current?.version === version) {
@@ -98,8 +133,10 @@ export class PlanIds
         }
       })
       .catch((error: unknown) => {
-        // Not YAML just now: the last list stays.
+        // Not YAML just now: the last list stays, and ob is not asked again
+        // for this text.
         if (!abort.signal.aborted) {
+          this.unreadable.set(key, version);
           this.log.debug(
             `ob describe plan --symbols: ${error instanceof Error ? error.message : String(error)}`,
           );
@@ -140,26 +177,24 @@ export class PlanIds
     position: vscode.Position,
     listed: Listed,
   ): { kind: Kind; id: string; range: vscode.Range } | undefined {
-    const text = document.getText();
-    const offset = document.offsetAt(position);
     for (const entry of [...listed.ids.symbols, ...listed.ids.references]) {
       const range = this.range(document, listed, entry);
       if (range?.contains(position)) {
         return { kind: entry.kind, id: entry.id, range };
       }
     }
-    // Not a place ob listed: go by the text around the cursor.
-    const word = wordAt(text, offset);
-    const id = text.slice(word.start, word.end);
-    if (id === "") {
+    // The list is of this text: what ob did not list is no id.
+    if (listed.version === document.version) {
       return undefined;
     }
-    const kinds = new Set(
-      listed.ids.symbols.filter((symbol) => symbol.id === id).map((s) => s.kind),
-    );
-    const expected = expectedAt(text, offset);
-    const kind = expected ?? (kinds.size === 1 ? [...kinds][0] : undefined);
-    if (kind === undefined || !kinds.has(kind)) {
+    // An older list: the word counts where the plan expects an id, and only
+    // there. The same word in a description is prose.
+    const text = document.getText();
+    const offset = document.offsetAt(position);
+    const word = wordAt(text, offset);
+    const id = text.slice(word.start, word.end);
+    const kind = id === "" ? undefined : expectedAt(text, word.start);
+    if (kind === undefined || this.declarations(listed, kind, id).length === 0) {
       return undefined;
     }
     const range = new vscode.Range(
@@ -187,9 +222,15 @@ export class PlanIds
       return undefined;
     }
     const key = document.uri.toString();
-    // A line being typed is seldom YAML: do not wait for ob if there is a list.
+    // The ids of the text as it is, if ob reads it soon enough: a line being
+    // typed is seldom YAML, and then the last list has to do.
     const refreshed = this.refresh(document);
-    if (!this.listed.has(key)) {
+    if (this.listed.has(key)) {
+      await Promise.race([
+        refreshed,
+        new Promise((resolve) => setTimeout(resolve, COMPLETION_WAIT_MS)),
+      ]);
+    } else {
       await refreshed;
     }
     const listed = this.listed.get(key);
@@ -212,6 +253,10 @@ export class PlanIds
       }
       const item = new vscode.CompletionItem(symbol.id, ICONS[kind]);
       item.range = replace;
+      // A label is a key: its value follows.
+      if (kind === "label" && text[word.end] !== ":") {
+        item.insertText = `${symbol.id}: `;
+      }
       item.detail = symbol.container ? `${kind} of stage ${symbol.container}` : kind;
       if (symbol.detail) {
         item.documentation = symbol.detail;

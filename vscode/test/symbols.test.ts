@@ -13,64 +13,190 @@ function expected(marked: string): string | undefined {
   return expectedAt(marked.slice(0, offset) + marked.slice(offset + 1), offset);
 }
 
+/** A plan up to the fields of its first module, then `rest`. */
+const inModule = (rest: string) =>
+  `stages:\n  - id: s\n    modules:\n      - id: m\n${rest}`;
+/** A plan up to the fields of its first stage, then `rest`. */
+const inStage = (rest: string) => `stages:\n  - id: s\n${rest}`;
+
 test("a value names the kind its key asks for", () => {
-  assert.equal(expected("  - id: m\n    software_environment: |"), "environment");
-  assert.equal(expected("  - id: m\n    software_environment: ho|st\n"), "environment");
+  assert.equal(expected(inModule("        software_environment: |")), "environment");
+  assert.equal(
+    expected(inModule("        software_environment: ho|st\n")),
+    "environment",
+  );
   assert.equal(expected("validators: {env: |}"), "environment");
+  assert.equal(expected('validators: {env: "ho|'), "environment");
   assert.equal(expected("validators:\n  env: |"), "environment");
-  assert.equal(expected("stages:\n  - id: s\n    over: |"), "capture");
-  assert.equal(expected("    gather: {from: [a], group_by: |}"), "stage");
-  assert.equal(expected("    gather:\n      group_by: |"), "stage");
+  assert.equal(expected(inStage("    over: |")), "capture");
+  assert.equal(expected(inStage("    gather: {from: [a], group_by: |}")), "stage");
+  assert.equal(expected(inStage("    gather:\n      group_by: |")), "stage");
+  assert.equal(
+    expected(inStage("    gather:\n      - from: [a]\n        group_by: |")),
+    "stage",
+  );
 });
 
 test("the items of a list name it too, in flow and in block style", () => {
-  assert.equal(expected("    inputs: [|"), "output");
-  assert.equal(expected("    inputs: [counts, |"), "output");
-  assert.equal(expected("    inputs: [counts, me|ta]"), "output");
-  assert.equal(expected("    inputs: [counts, {entries: [|"), "output");
-  assert.equal(expected("    inputs:\n      - |"), "output");
-  assert.equal(expected("    inputs:\n    - counts\n    - |"), "output");
-  assert.equal(expected("    inputs:\n      - entries:\n          - |"), "output");
-  assert.equal(expected("    gather: {from: [|"), "output");
-  assert.equal(expected("    gather:\n      from:\n        - |"), "output");
-  assert.equal(expected("      - {id: m, exclude: [|"), "module");
-  assert.equal(expected("      - id: m\n        exclude:\n          - |"), "module");
+  assert.equal(expected(inStage("    inputs: [|")), "output");
+  assert.equal(expected(inStage("    inputs: [counts, |")), "output");
+  assert.equal(expected(inStage("    inputs: [counts, me|ta]")), "output");
+  assert.equal(expected(inStage('    inputs: ["a]", |')), "output");
+  assert.equal(expected(inStage("    inputs: [counts, {entries: [|")), "output");
+  assert.equal(expected(inStage("    inputs: [{entries: [a]}, |")), "output");
+  assert.equal(expected(inStage("    inputs:\n      - |")), "output");
+  assert.equal(expected(inStage("    inputs:\n    - counts\n    - |")), "output");
+  assert.equal(
+    expected(inStage("    inputs:\n      - entries:\n          - |")),
+    "output",
+  );
+  assert.equal(expected(inStage("    gather: {from: [|")), "output");
+  assert.equal(expected(inStage("    gather: [{from: [|")), "output");
+  assert.equal(expected(inStage("    gather:\n      from:\n        - |")), "output");
+  assert.equal(expected(inModule("        exclude:\n          - |")), "module");
+  assert.equal(
+    expected(inStage("    modules:\n      - {id: m, exclude: [|")),
+    "module",
+  );
+  assert.equal(expected("metric_collectors:\n  - id: c\n    inputs: [|"), "output");
+});
+
+test("a collection inside another is read by its own key", () => {
+  assert.equal(
+    expected(inStage("    modules: [{id: m, software_environment: |")),
+    "environment",
+  );
+  assert.equal(expected(inStage("    modules: [{id: m, exclude: [|")), "module");
+  assert.equal(expected(inStage("    modules: [{id: m, requires: {|")), "label");
+  assert.equal(expected("stages: [{id: s, inputs: [|"), "output");
+  assert.equal(expected("stages: [{id: s, over: |"), "capture");
+  assert.equal(expected(inStage("    inputs: [{x: [|")), undefined);
+  assert.equal(expected(inStage("    inputs: [{foo: |")), undefined);
+  assert.equal(expected(inStage("    inputs: [a, foo: |")), undefined);
+  // A flow collection that runs over lines.
+  assert.equal(expected(inStage("    inputs: [\n      a, |")), "output");
+  assert.equal(expected(inStage("    inputs: [a,\n   b|")), "output");
+  assert.equal(expected(inStage("    inputs: &i [|")), "output");
+  assert.equal(expected(inStage('    "inputs": [|')), "output");
+  assert.equal(
+    expected(
+      inStage(
+        "    modules:\n      - {id: m,\n         parameters: {a: 1,\n         over: |",
+      ),
+    ),
+    undefined,
+  );
 });
 
 test("under requires and the provides of a module, a key is a label", () => {
-  assert.equal(expected("    modules:\n      - {id: m, requires: {|"), "label");
   assert.equal(
-    expected("    modules:\n      - {id: m, requires: {kind: a, |"),
-    "label",
-  );
-  assert.equal(expected("    modules:\n      - {id: m, requires: {kind: |"), undefined);
-  assert.equal(
-    expected("    modules:\n      - id: m\n        requires:\n          |"),
+    expected(inStage("    modules:\n      - {id: m, requires: {|")),
     "label",
   );
   assert.equal(
-    expected("    modules:\n      - id: m\n        provides:\n          ki|"),
+    expected(inStage("    modules:\n      - {id: m, requires: {kind: a, |")),
     "label",
+  );
+  assert.equal(
+    expected(inStage("    modules:\n      - {id: m, requires: {kind: |")),
+    undefined,
+  );
+  assert.equal(expected(inModule("        requires:\n          |")), "label");
+  assert.equal(expected(inModule("        provides:\n          ki|")), "label");
+  assert.equal(
+    expected(inModule("        requires:\n          k: v\n        |")),
+    undefined,
   );
   // A stage lists the labels it provides: those are new names.
-  assert.equal(expected("  - id: s\n    provides: [|"), undefined);
+  assert.equal(expected(inStage("    provides: [|")), undefined);
 });
 
 test("elsewhere no id is expected", () => {
   assert.equal(expected("id: |"), undefined);
   assert.equal(expected("stages:\n  - id: |"), undefined);
-  assert.equal(expected("    outputs:\n      - {id: |"), undefined);
-  assert.equal(expected("    inputs: [counts] # and |"), undefined);
-  assert.equal(expected("# inputs: |"), undefined);
+  assert.equal(expected(inStage("    outputs:\n      - {id: |")), undefined);
+  assert.equal(expected(inStage("    inputs: [counts] # and |")), undefined);
+  assert.equal(expected(inStage("    # inputs: |")), undefined);
+  // The next key, not an item of the list above; an item needs its dash.
+  assert.equal(expected(inStage("    inputs:\n      - counts\n    |")), undefined);
+  assert.equal(expected(inStage("    inputs:\n      |")), undefined);
+  assert.equal(expected(inStage("    inputs:\n      - counts\n      |")), undefined);
+  // A value that is finished.
+  assert.equal(expected(inModule("        software_environment: host |")), undefined);
+  assert.equal(expected(inStage("    over: a b|")), undefined);
+  assert.equal(expected(inStage("    inputs: [a] |")), undefined);
+  assert.equal(expected('validators: {env: "host" |'), undefined);
+});
+
+test("a key counts only where the plan has it", () => {
   assert.equal(expected("    from: |"), undefined);
   assert.equal(expected("    env: |"), undefined);
+  assert.equal(expected("over: |"), undefined);
+  assert.equal(expected("software_environments:\n  over:\n    |"), undefined);
+  assert.equal(expected("software_environments:\n  requires:\n    |"), undefined);
   assert.equal(
-    expected("      - id: m\n        parameters:\n          - over: |"),
+    expected(inStage("    outputs:\n      - {id: o, path: p, over: |")),
     undefined,
   );
-  assert.equal(expected("      - {id: m, parameters: [{exclude: |"), undefined);
-  // The next key, not an item of the list above.
-  assert.equal(expected("    inputs:\n      - counts\n    |"), undefined);
+  assert.equal(
+    expected(inModule("        parameters:\n          - over: |")),
+    undefined,
+  );
+  assert.equal(expected(inModule("        parameters: [{exclude: [|")), undefined);
+  assert.equal(
+    expected(inModule("        repository: {software_environment: |")),
+    undefined,
+  );
+});
+
+test("what is quoted, commented or in a block scalar is not read as the plan", () => {
+  assert.equal(
+    expected(inStage('    modules:\n      - {id: m, name: "a, exclude: [|')),
+    undefined,
+  );
+  assert.equal(
+    expected(inModule('        description: "see, software_environment: |"')),
+    undefined,
+  );
+  assert.equal(expected(inStage("    description: 'x, over: |'")), undefined);
+  assert.equal(
+    expected(
+      inStage('    modules:\n      - {id: m, name: "a #1", software_environment: |'),
+    ),
+    "environment",
+  );
+  assert.equal(expected(inStage("    description: >\n      the inputs: |")), undefined);
+  assert.equal(
+    expected(inStage("    description: >-\n      it's [so\n    over: |")),
+    "capture",
+  );
+  assert.equal(expected(inStage("    name: it's\n    over: |")), "capture");
+  assert.equal(expected(inStage("    name: a[1\n    over: |")), "capture");
+});
+
+test("lines may end in CRLF or CR", () => {
+  const crlf = (text: string) => text.replace(/\n/g, "\r\n");
+  assert.equal(
+    expected(crlf(inModule("        software_environment: |\n"))),
+    "environment",
+  );
+  assert.equal(
+    expected(crlf(inModule("        software_environment: host\n        |\n"))),
+    undefined,
+  );
+  assert.equal(
+    expected(crlf(inStage("    inputs:\n      - counts\n    |\n"))),
+    undefined,
+  );
+  assert.equal(expected(crlf(inStage("    inputs:\n      - |\n"))), "output");
+  assert.equal(
+    expected(crlf(inModule("        requires:\n          k: v\n        |\n"))),
+    undefined,
+  );
+  assert.equal(
+    expected(inStage("    inputs:\n      - |").replace(/\n/g, "\r")),
+    "output",
+  );
 });
 
 test("the word at an offset is the id around it", () => {

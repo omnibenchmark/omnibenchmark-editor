@@ -15,30 +15,12 @@ jobs:
       release_created: ${{ steps.rp.outputs.release_created }}
       tag_name: ${{ steps.rp.outputs.tag_name }}
     steps:
-      # Opens or updates the release PR: the next version and CHANGELOG.md,
+      # Opens or updates the release PR: the next version, CHANGELOG.md and
+      # the version of each editor (extra-files in release-please-config.json),
       # from the commits on main. Merging that PR creates the vX.Y.Z tag and
       # the GitHub release.
       - uses: googleapis/release-please-action@v5
         id: rp
-
-      # Every editor has the version of the repository: write it into the
-      # manifest of each on the release PR.
-      - uses: actions/checkout@v4
-        if: steps.rp.outputs.pr
-        with:
-          ref: ${{ fromJSON(steps.rp.outputs.pr).headBranchName }}
-
-      - name: Set the version of the editors
-        if: steps.rp.outputs.pr
-        run: |
-          VERSION=$(jq -r '."."' .release-please-manifest.json)
-          npm --prefix vscode version "$VERSION" --no-git-tag-version --allow-same-version
-          if ! git diff --quiet; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -am "chore: version $VERSION for the editors"
-            git push
-          fi
 
   # Attach what users install to the GitHub release.
   vscode:
@@ -56,6 +38,10 @@ jobs:
           cache: npm
           cache-dependency-path: vscode/package-lock.json
       - run: npm ci
+      - name: The extension has the version of the release
+        run: test "v$(jq -r .version package.json)" = "$TAG"
+        env:
+          TAG: ${{ needs.release-please.outputs.tag_name }}
       - run: npm run package
       - run: gh release upload "$TAG" *.vsix
         env:

@@ -116,8 +116,10 @@ async function saysWhenObIsNotThere(): Promise<void> {
   const before = config.get<string>("obPath");
   await config.update("obPath", "/nowhere/ob");
   await vscode.commands.executeCommand("omnibenchmark.reload");
-  // No ob: nothing new is reported, and the editor keeps working.
+  // No ob: what the one before found is not shown as if it still held.
+  assert.deepEqual(ours(document.uri), []);
   await vscode.commands.executeCommand("omnibenchmark.validate");
+  assert.deepEqual(ours(document.uri), []);
   await config.update("obPath", before);
   await vscode.commands.executeCommand("omnibenchmark.reload");
   assert.deepEqual(codes(await diagnosticsOf(document)), ALL);

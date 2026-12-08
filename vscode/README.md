@@ -23,10 +23,12 @@ the editor reports what `ob run` would, for the version you use.
 
 ## Which `ob` is used
 
-1. The `omnibenchmark.obPath` setting, if set.
-2. `.pixi/envs/*/bin/ob` in the workspace, `default` first.
-3. `.venv/bin/ob` in the workspace.
-4. `ob` on `PATH`.
+The `ob` on `PATH`, as the editor sees it. The extension does not look into
+pixi, conda or virtual environments on its own.
+
+- Start the editor from a shell where `ob` runs, for example after
+  `conda activate omnibenchmark` or inside `pixi shell`: `code .`
+- Or set `omnibenchmark.obPath` to the executable.
 
 The language status item of a YAML file (`{}` in the status bar) shows the
 version in use. Run **OmniBenchmark: Find ob Again and Reload the Schema**
@@ -43,7 +45,7 @@ A YAML file is a plan if its name matches `omnibenchmark.plans.include`
 
 | Setting                               | Default                        | What it does                                  |
 | ------------------------------------- | ------------------------------ | --------------------------------------------- |
-| `omnibenchmark.obPath`                | empty                          | Path to `ob`                                  |
+| `omnibenchmark.obPath`                | empty                          | Path to `ob`, in place of the one on `PATH`   |
 | `omnibenchmark.plans.include`         | `["**/benchmark*.{yaml,yml}"]` | Files that are plans                          |
 | `omnibenchmark.plans.detectByContent` | `true`                         | Also find plans by their top-level keys       |
 | `omnibenchmark.validate.run`          | `onType`                       | `onType`, `onSave` or `off`                   |

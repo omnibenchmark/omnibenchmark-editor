@@ -104,10 +104,7 @@ function tellOnce(key: string, message: string, ...actions: string[]): void {
 async function loadOb(): Promise<void> {
   tool = undefined;
   const configured = settings().get<string>("obPath", "");
-  const folders = (vscode.workspace.workspaceFolders ?? []).map(
-    (folder) => folder.uri.fsPath,
-  );
-  const obPath = ob.findOb(configured, folders);
+  const obPath = ob.findOb(configured);
   if (obPath === undefined) {
     status.text = "ob: not found";
     status.severity = vscode.LanguageStatusSeverity.Warning;
@@ -117,8 +114,8 @@ async function loadOb(): Promise<void> {
       "not-found",
       configured
         ? `OmniBenchmark: no ob at '${configured}' (omnibenchmark.obPath).`
-        : "OmniBenchmark: ob was not found in the workspace environments or " +
-            "on PATH. Set omnibenchmark.obPath.",
+        : "OmniBenchmark: ob was not found on PATH. Start the editor from a " +
+            "shell that has it, or set omnibenchmark.obPath.",
       "Open Settings",
     );
     return;
@@ -378,10 +375,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       } else if (event.affectsConfiguration("omnibenchmark.schema")) {
         await loadSchema();
       }
-      checkAllOpen();
-    }),
-    vscode.workspace.onDidChangeWorkspaceFolders(async () => {
-      await loadOb();
       checkAllOpen();
     }),
     vscode.commands.registerCommand("omnibenchmark.validate", async () => {

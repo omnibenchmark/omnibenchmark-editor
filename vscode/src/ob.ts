@@ -34,48 +34,26 @@ function isExecutable(file: string): boolean {
 }
 
 /**
- * The places an `ob` may be, best first: the setting, then the environments
- * of each workspace folder, then `PATH`.
+ * The places an `ob` may be: the setting alone if it is set, else every
+ * folder of `PATH`, in its order. The extension does not look into
+ * environments on its own: which `ob` runs is what the user configured.
  */
 export function candidates(
   configured: string,
-  folders: string[],
   envPath: string = process.env.PATH ?? "",
 ): string[] {
   if (configured.trim() !== "") {
     return [configured.trim()];
   }
-  const found: string[] = [];
-  for (const folder of folders) {
-    const envs = path.join(folder, ".pixi", "envs");
-    let names: string[] = [];
-    try {
-      names = fs.readdirSync(envs).sort();
-    } catch {
-      // No pixi environments in this folder.
-    }
-    // `default` is the environment `pixi run` uses.
-    names.sort((a, b) => Number(b === "default") - Number(a === "default"));
-    for (const name of names) {
-      found.push(path.join(envs, name, "bin", "ob"));
-    }
-    found.push(path.join(folder, ".venv", "bin", "ob"));
-  }
-  for (const dir of envPath.split(path.delimiter)) {
-    if (dir !== "") {
-      found.push(path.join(dir, "ob"));
-    }
-  }
-  return found;
+  return envPath
+    .split(path.delimiter)
+    .filter((dir) => dir !== "")
+    .map((dir) => path.join(dir, "ob"));
 }
 
 /** The first candidate that is an executable file. */
-export function findOb(
-  configured: string,
-  folders: string[],
-  envPath?: string,
-): string | undefined {
-  return candidates(configured, folders, envPath).find(isExecutable);
+export function findOb(configured: string, envPath?: string): string | undefined {
+  return candidates(configured, envPath).find(isExecutable);
 }
 
 /** Run `ob` with `args`, giving it `stdin` if any. */

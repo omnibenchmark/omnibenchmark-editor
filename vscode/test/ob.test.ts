@@ -17,35 +17,45 @@ function executable(file: string, content = "#!/bin/sh\n"): string {
   return file;
 }
 
-test("the setting wins over every other place", () => {
-  const folder = tmp();
-  executable(path.join(folder, ".venv", "bin", "ob"));
-  assert.deepEqual(ob.candidates(" /opt/ob ", [folder], "/usr/bin"), ["/opt/ob"]);
-  assert.equal(ob.findOb("/nowhere/ob", [folder], ""), undefined);
+test("the setting wins over PATH", () => {
+  const onPath = tmp();
+  executable(path.join(onPath, "ob"));
+  assert.deepEqual(ob.candidates(" /opt/ob ", onPath), ["/opt/ob"]);
+  assert.equal(ob.findOb("/nowhere/ob", onPath), undefined);
 });
 
-test("workspace environments come before PATH, pixi's default first", () => {
+test("without the setting, ob is the first one on PATH", () => {
+  const empty = tmp();
+  const first = tmp();
+  const second = tmp();
+  const found = executable(path.join(first, "ob"));
+  executable(path.join(second, "ob"));
+  const envPath = [empty, "", first, second].join(path.delimiter);
+  assert.equal(ob.findOb("", envPath), found);
+  assert.equal(ob.findOb("", empty), undefined);
+  assert.equal(ob.findOb("", ""), undefined);
+});
+
+test("an environment of the workspace is not searched", () => {
   const folder = tmp();
-  const onPath = tmp();
-  const inPath = executable(path.join(onPath, "ob"));
-  assert.equal(ob.findOb("", [folder], onPath), inPath);
-
-  const venv = executable(path.join(folder, ".venv", "bin", "ob"));
-  assert.equal(ob.findOb("", [folder], onPath), venv);
-
-  const other = executable(path.join(folder, ".pixi", "envs", "a-docs", "bin", "ob"));
-  assert.equal(ob.findOb("", [folder], onPath), other);
-
-  const main = executable(path.join(folder, ".pixi", "envs", "default", "bin", "ob"));
-  assert.equal(ob.findOb("", [folder], onPath), main);
+  executable(path.join(folder, ".venv", "bin", "ob"));
+  executable(path.join(folder, ".pixi", "envs", "default", "bin", "ob"));
+  const before = process.cwd();
+  process.chdir(folder);
+  try {
+    assert.equal(ob.findOb("", tmp()), undefined);
+  } finally {
+    process.chdir(before);
+  }
 });
 
 test("a file that cannot be run, or a folder, is not ob", () => {
-  const folder = tmp();
-  fs.mkdirSync(path.join(folder, ".venv", "bin", "ob"), { recursive: true });
-  const dir = tmp();
-  fs.writeFileSync(path.join(dir, "ob"), "", { mode: 0o644 });
-  assert.equal(ob.findOb("", [folder], dir), undefined);
+  const asFolder = tmp();
+  fs.mkdirSync(path.join(asFolder, "ob"));
+  const notExecutable = tmp();
+  fs.writeFileSync(path.join(notExecutable, "ob"), "", { mode: 0o644 });
+  const envPath = [asFolder, notExecutable].join(path.delimiter);
+  assert.equal(ob.findOb("", envPath), undefined);
 });
 
 test("probe reads the version and what ob can do", async () => {

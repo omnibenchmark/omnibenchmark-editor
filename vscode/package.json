@@ -51,7 +51,7 @@
           "type": "string",
           "default": "",
           "scope": "machine-overridable",
-          "markdownDescription": "Path to the `ob` executable. When empty, the extension looks in `.pixi/envs/*/bin` and `.venv/bin` of the workspace, then on `PATH`."
+          "markdownDescription": "Path to the `ob` executable. When empty, the extension uses the `ob` on `PATH`."
         },
         "omnibenchmark.plans.include": {
           "type": "array",

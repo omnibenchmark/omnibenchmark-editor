@@ -6,3 +6,6 @@ out/test/**
 tsconfig.json
 node_modules/**
 .vscode-test/**
+eslint.config.mjs
+.prettierrc.json
+.prettierignore

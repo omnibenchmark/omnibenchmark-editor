@@ -41,14 +41,14 @@ A YAML file is a plan if its name matches `omnibenchmark.plans.include`
 
 ## Settings
 
-| Setting | Default | What it does |
-|---|---|---|
-| `omnibenchmark.obPath` | empty | Path to `ob` |
-| `omnibenchmark.plans.include` | `["**/benchmark*.{yaml,yml}"]` | Files that are plans |
-| `omnibenchmark.plans.detectByContent` | `true` | Also find plans by their top-level keys |
-| `omnibenchmark.validate.run` | `onType` | `onType`, `onSave` or `off` |
-| `omnibenchmark.validate.ignore` | `[]` | Codes to hide, such as `missing-file` |
-| `omnibenchmark.schema.enable` | `true` | Give the schema of `ob` to the YAML extension |
+| Setting                               | Default                        | What it does                                  |
+| ------------------------------------- | ------------------------------ | --------------------------------------------- |
+| `omnibenchmark.obPath`                | empty                          | Path to `ob`                                  |
+| `omnibenchmark.plans.include`         | `["**/benchmark*.{yaml,yml}"]` | Files that are plans                          |
+| `omnibenchmark.plans.detectByContent` | `true`                         | Also find plans by their top-level keys       |
+| `omnibenchmark.validate.run`          | `onType`                       | `onType`, `onSave` or `off`                   |
+| `omnibenchmark.validate.ignore`       | `[]`                           | Codes to hide, such as `missing-file`         |
+| `omnibenchmark.schema.enable`         | `true`                         | Give the schema of `ob` to the YAML extension |
 
 ## Good to know
 
@@ -64,6 +64,7 @@ A YAML file is a plan if its name matches `omnibenchmark.plans.include`
 
 ```bash
 npm install
+npm run lint          # eslint and prettier
 npm test              # unit tests
 npm run test:vscode   # in a downloaded VS Code, with a stand-in for ob
 npm run package       # omnibenchmark-<version>.vsix
@@ -74,12 +75,12 @@ Press F5 in this folder to start VS Code with the extension.
 
 Install the package with **Extensions: Install from VSIX...**.
 
-| File | What it holds |
-|---|---|
-| `src/ob.ts` | finding and running `ob` |
-| `src/findings.ts` | the JSON of `ob validate plan` |
-| `src/positions.ts` | lines and columns of `ob` to offsets in the editor |
-| `src/schema.ts` | the schema of `ob` for the YAML extension |
+| File               | What it holds                                       |
+| ------------------ | --------------------------------------------------- |
+| `src/ob.ts`        | finding and running `ob`                            |
+| `src/findings.ts`  | the JSON of `ob validate plan`                      |
+| `src/positions.ts` | lines and columns of `ob` to offsets in the editor  |
+| `src/schema.ts`    | the schema of `ob` for the YAML extension           |
 | `src/extension.ts` | the editor: when to check, diagnostics, quick fixes |
 
 Only the last two import `vscode`.

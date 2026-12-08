@@ -146,7 +146,10 @@ async function leavesToTheSchemaWhatItReportsAndKeepsTheFix(): Promise<void> {
     const diagnostics = ours(document.uri);
     return diagnostics.length === 2 ? diagnostics : undefined;
   });
-  assert.deepEqual(found.map((d) => d.code).sort(), ["deprecated", "unknown-environment"]);
+  assert.deepEqual(found.map((d) => d.code).sort(), [
+    "deprecated",
+    "unknown-environment",
+  ]);
   // The unknown key is the schema's to report, but only ob knows the fix.
   const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
     "vscode.executeCodeActionProvider",

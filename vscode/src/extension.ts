@@ -47,6 +47,11 @@ const pending = new Map<string, Pending>();
 /** Problems with `ob` already shown, so each is shown once. */
 const told = new Set<string>();
 
+/** What went wrong, for the log and for a message. */
+function reason(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 function settings(scope?: vscode.Uri): vscode.WorkspaceConfiguration {
   return vscode.workspace.getConfiguration("omnibenchmark", scope);
 }
@@ -124,7 +129,11 @@ async function loadOb(): Promise<void> {
     status.text = "ob: failed";
     status.severity = vscode.LanguageStatusSeverity.Error;
     await schema.set(undefined);
-    tellOnce("probe", `OmniBenchmark: ${obPath} does not run: ${error}`, "Show Log");
+    tellOnce(
+      "probe",
+      `OmniBenchmark: ${obPath} does not run: ${reason(error)}`,
+      "Show Log",
+    );
     return;
   }
   log.info(`Using ob ${tool.version} at ${tool.path}`);
@@ -169,7 +178,7 @@ async function loadSchema(): Promise<void> {
         : "The YAML extension did not take the schema.",
     );
   } catch (error) {
-    log.error(`ob schema failed: ${error}`);
+    log.error(`ob schema failed: ${reason(error)}`);
     await schema.set(undefined);
   }
 }
@@ -196,8 +205,7 @@ function show(document: vscode.TextDocument, findings: Finding[]): void {
     if (schema.active && SCHEMA_DUPLICATES.has(finding.code)) {
       continue;
     }
-    const elsewhere =
-      finding.file !== null && finding.file !== document.uri.fsPath;
+    const elsewhere = finding.file !== null && finding.file !== document.uri.fsPath;
     const diagnostic = new vscode.Diagnostic(
       elsewhere ? new vscode.Range(0, 0, 0, 0) : range(finding.range),
       elsewhere ? `${finding.file}: ${finding.message}` : finding.message,
@@ -215,7 +223,9 @@ function show(document: vscode.TextDocument, findings: Finding[]): void {
   fixes.set(
     document.uri.toString(),
     withDistinctFixes(kept)
-      .filter((finding) => finding.file === null || finding.file === document.uri.fsPath)
+      .filter(
+        (finding) => finding.file === null || finding.file === document.uri.fsPath,
+      )
       .map((finding) => ({
         range: range(finding.fix!.range),
         text: finding.fix!.text,
@@ -261,7 +271,7 @@ async function check(document: vscode.TextDocument): Promise<void> {
     }
   } catch (error) {
     if (!abort.signal.aborted) {
-      log.error(`ob validate plan failed for ${document.uri.fsPath}: ${error}`);
+      log.error(`ob validate plan failed for ${document.uri.fsPath}: ${reason(error)}`);
     }
   }
 }

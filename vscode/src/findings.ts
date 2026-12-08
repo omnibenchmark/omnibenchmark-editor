@@ -79,8 +79,7 @@ export function withDistinctFixes(findings: Finding[]): Finding[] {
       continue;
     }
     const seen = kept.some(
-      (other) =>
-        other.fix!.text === fix.text && sameRange(other.fix!.range, fix.range),
+      (other) => other.fix!.text === fix.text && sameRange(other.fix!.range, fix.range),
     );
     if (!seen) {
       kept.push(finding);

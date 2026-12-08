@@ -11,7 +11,12 @@ function cut(
   end_line: number | null,
   end_column: number | null,
 ): string {
-  const { start, end } = new Lines(text).offsets({ line, column, end_line, end_column });
+  const { start, end } = new Lines(text).offsets({
+    line,
+    column,
+    end_line,
+    end_column,
+  });
   return text.slice(start, end);
 }
 
@@ -56,18 +61,24 @@ test("a position outside the text stays inside it", () => {
   const text = "a: 1\n";
   const lines = new Lines(text);
   // A syntax error at the end of the stream is on the line after the last.
-  assert.deepEqual(lines.offsets({ line: 2, column: 1, end_line: null, end_column: null }), {
-    start: 5,
-    end: 5,
-  });
+  assert.deepEqual(
+    lines.offsets({ line: 2, column: 1, end_line: null, end_column: null }),
+    {
+      start: 5,
+      end: 5,
+    },
+  );
   assert.deepEqual(lines.offsets({ line: 9, column: 9, end_line: 9, end_column: 12 }), {
     start: 5,
     end: 5,
   });
-  assert.deepEqual(lines.offsets({ line: 1, column: 99, end_line: 1, end_column: 120 }), {
-    start: 4,
-    end: 4,
-  });
+  assert.deepEqual(
+    lines.offsets({ line: 1, column: 99, end_line: 1, end_column: 120 }),
+    {
+      start: 4,
+      end: 4,
+    },
+  );
   assert.deepEqual(lines.offsets(null), { start: 0, end: 4 });
   assert.deepEqual(new Lines("").offsets(null), { start: 0, end: 0 });
 });

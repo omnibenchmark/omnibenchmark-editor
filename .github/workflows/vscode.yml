@@ -22,17 +22,30 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: vscode/package-lock.json
-      # The tests run a real ob. `ob schema` is not in a release yet, so ob
-      # comes from the branch of omnibenchmark#447: change OB_SOURCE to
-      # `omnibenchmark` once a release has it.
+      # The tests run a real ob, which needs `ob schema`. It comes from the
+      # first of these that installs: the branch of omnibenchmark#447, which
+      # is gone once merged; then main; then the latest release.
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: .github/workflows/vscode.yml
-      - run: pip install "$OB_SOURCE" && ob --version && ob schema --help
-        env:
-          OB_SOURCE: omnibenchmark @ git+https://github.com/omnibenchmark/omnibenchmark@feat/plan-schema
+      - name: Install ob
+        run: |
+          REPO=git+https://github.com/omnibenchmark/omnibenchmark
+          for source in \
+            "omnibenchmark @ $REPO@feat/plan-schema" \
+            "omnibenchmark @ $REPO@main" \
+            "omnibenchmark"
+          do
+            if pip install "$source"; then
+              echo "Installed ob from: $source"
+              break
+            fi
+            echo "::warning::Could not install ob from: $source"
+          done
+          ob --version
+          ob schema --help
       - run: npm ci
       - name: The extension has the version of the repository
         run: test "$(jq -r '."."' ../.release-please-manifest.json)" = "$(jq -r .version package.json)"

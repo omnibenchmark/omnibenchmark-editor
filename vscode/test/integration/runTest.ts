@@ -41,6 +41,16 @@ function workspace(): string {
   return folder;
 }
 
+/**
+ * A short folder for the data of the editor. It opens a socket there, and on
+ * macOS the path of a socket may have 103 characters at most: the default
+ * folder, inside the checkout, is too deep on a CI runner.
+ */
+function userData(): string {
+  const base = process.platform === "win32" ? os.tmpdir() : "/tmp";
+  return `--user-data-dir=${fs.mkdtempSync(path.join(base, "ob-vsc-"))}`;
+}
+
 async function main(): Promise<void> {
   const vscodeExecutablePath = await downloadAndUnzipVSCode();
   const common = {
@@ -52,7 +62,12 @@ async function main(): Promise<void> {
   // The extension alone.
   await runTests({
     ...common,
-    launchArgs: [workspace(), "--disable-extensions", "--disable-workspace-trust"],
+    launchArgs: [
+      workspace(),
+      userData(),
+      "--disable-extensions",
+      "--disable-workspace-trust",
+    ],
   });
 
   // With the YAML extension, which takes the schema. Needs the network.
@@ -68,7 +83,7 @@ async function main(): Promise<void> {
   await runTests({
     ...common,
     extensionTestsEnv: { OB_TEST_WITH_YAML: "1" },
-    launchArgs: [workspace(), "--disable-workspace-trust"],
+    launchArgs: [workspace(), userData(), "--disable-workspace-trust"],
   });
 }
 

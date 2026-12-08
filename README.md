@@ -35,6 +35,11 @@ OmniBenchmark docs.
 Each editor has its own folder, with its own README on how to build, test and
 install it.
 
+## Releases
+
+The editors are released together, under one version. [CHANGELOG.md](CHANGELOG.md)
+lists what changed for each.
+
 ## License
 
 Apache 2.0, see [LICENSE](LICENSE).

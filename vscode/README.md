@@ -69,7 +69,7 @@ npm install
 npm run lint          # eslint and prettier
 npm test              # unit tests
 npm run test:vscode   # in a downloaded VS Code, with a stand-in for ob
-npm run package       # omnibenchmark-<version>.vsix
+npm run package       # omnibenchmark-<version>.vsix, with the changelog of the repository
 ```
 
 To format, lint and type-check before every commit, install

@@ -103,7 +103,7 @@
     "compile": "tsc -p .",
     "watch": "tsc -watch -p .",
     "test": "npm run compile && node --test \"out/test/*.test.js\"",
-    "package": "vsce package --no-dependencies",
+    "package": "cp ../CHANGELOG.md CHANGELOG.md && vsce package --no-dependencies",
     "vscode:prepublish": "npm run compile",
     "test:vscode": "npm run compile && node out/test/integration/runTest.js",
     "lint": "npm run eslint && prettier --check .",

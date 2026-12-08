@@ -1,4 +1,4 @@
-/** Runs inside VS Code: the extension against a stand-in for `ob`. */
+/** Runs inside VS Code: the extension with a real `ob`. */
 
 import assert from "node:assert/strict";
 import * as path from "node:path";
@@ -39,21 +39,26 @@ async function diagnosticsOf(document: vscode.TextDocument) {
   });
 }
 
+const ALL = ["deprecated", "unknown-environment", "unknown-key"];
+
+function codes(found: vscode.Diagnostic[]): string[] {
+  return found.map((d) => String(d.code)).sort();
+}
+
 async function showsFindingsWhereTheyAre(): Promise<void> {
   const document = await open("benchmark.yaml");
   const found = await diagnosticsOf(document);
   const text = (code: string) => {
     const diagnostic = found.find((d) => d.code === code);
-    assert.ok(diagnostic, `${code} in ${found.map((d) => d.code)}`);
+    assert.ok(diagnostic, `${code} in ${codes(found)}`);
     return document.getText(diagnostic.range);
   };
   // Without the YAML extension there is no schema, so every finding shows.
-  assert.equal(found.length, 3);
+  assert.deepEqual(codes(found), ALL);
   // After the emoji: ob counts it as one column, the editor as two.
   assert.equal(text("unknown-environment"), "hots");
   assert.equal(text("unknown-key"), "inptus: [x]");
-  // No end: to the end of the line.
-  assert.equal(text("deprecated"), "1.0");
+  assert.equal(text("deprecated"), "version: 1.0");
   const deprecated = found.find((d) => d.code === "deprecated")!;
   assert.equal(deprecated.severity, vscode.DiagnosticSeverity.Warning);
   assert.deepEqual(deprecated.tags, [vscode.DiagnosticTag.Deprecated]);
@@ -73,13 +78,13 @@ async function offersTheFixOfOb(): Promise<void> {
   assert.ok(fix?.edit, `fix in ${actions.map((action) => action.title)}`);
   assert.ok(await vscode.workspace.applyEdit(fix.edit));
   // The key alone is replaced: its value stays.
-  assert.equal(document.lineAt(4).text, "  - inputs: [x]");
+  assert.equal(document.lineAt(9).text, "    inputs: [x]");
   await vscode.commands.executeCommand("workbench.action.files.revert");
 }
 
 async function findsPlansByContentAndLeavesOtherYamlAlone(): Promise<void> {
   const plan = await open("found-by-content.yaml");
-  assert.equal((await diagnosticsOf(plan)).length, 3);
+  assert.deepEqual(codes(await diagnosticsOf(plan)), ALL);
   const other = await open("other.yaml");
   await new Promise((resolve) => setTimeout(resolve, 1500));
   assert.deepEqual(ours(other.uri), []);
@@ -88,7 +93,8 @@ async function findsPlansByContentAndLeavesOtherYamlAlone(): Promise<void> {
 async function checksAnyFileOnRequest(): Promise<void> {
   const other = await open("other.yaml");
   await vscode.commands.executeCommand("omnibenchmark.validate");
-  assert.equal((await diagnosticsOf(other)).length, 3);
+  // `a: 1` is no plan, and ob says what it lacks.
+  assert.ok(codes(await diagnosticsOf(other)).includes("missing-field"));
 }
 
 async function hidesTheCodesOfTheSetting(): Promise<void> {
@@ -114,24 +120,27 @@ async function saysWhenObIsNotThere(): Promise<void> {
   await vscode.commands.executeCommand("omnibenchmark.validate");
   await config.update("obPath", before);
   await vscode.commands.executeCommand("omnibenchmark.reload");
-  assert.equal((await diagnosticsOf(document)).length, 3);
+  assert.deepEqual(codes(await diagnosticsOf(document)), ALL);
 }
 
-/** The diagnostics of the YAML extension, which come from the schema of ob. */
+/** Line 10 of the plan, where the unknown key `inptus` is. */
+const KEY_LINE = 9;
+
+/** What the YAML extension reports there: it has it from the schema of ob. */
 function ofTheSchema(uri: vscode.Uri): vscode.Diagnostic[] {
   return vscode.languages
     .getDiagnostics(uri)
-    .filter((d) => d.source !== "ob" && d.range.start.line === 0);
+    .filter((d) => d.source !== "ob" && d.range.start.line === KEY_LINE);
 }
 
 async function givesTheSchemaOfObToTheYamlExtension(): Promise<void> {
   const document = await open("benchmark.yaml");
-  // The stand-in schema wants `id` to be an integer: only it says so.
+  // Only the schema of a plan knows that `inptus` is no key of a stage.
   const found = await until("a diagnostic of the schema", () => {
     const diagnostics = ofTheSchema(document.uri);
     return diagnostics.length > 0 ? diagnostics : undefined;
   });
-  assert.equal(document.getText(found[0].range), "t");
+  assert.match(found[0].message, /inptus/);
   // No schema for a file that is not a plan.
   const other = await open("other.yaml");
   await new Promise((resolve) => setTimeout(resolve, 2000));
@@ -146,15 +155,12 @@ async function leavesToTheSchemaWhatItReportsAndKeepsTheFix(): Promise<void> {
     const diagnostics = ours(document.uri);
     return diagnostics.length === 2 ? diagnostics : undefined;
   });
-  assert.deepEqual(found.map((d) => d.code).sort(), [
-    "deprecated",
-    "unknown-environment",
-  ]);
+  assert.deepEqual(codes(found), ["deprecated", "unknown-environment"]);
   // The unknown key is the schema's to report, but only ob knows the fix.
   const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
     "vscode.executeCodeActionProvider",
     document.uri,
-    new vscode.Range(4, 5, 4, 5),
+    new vscode.Range(KEY_LINE, 5, KEY_LINE, 5),
     vscode.CodeActionKind.QuickFix.value,
   );
   assert.ok(

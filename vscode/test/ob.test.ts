@@ -87,63 +87,60 @@ test("validate fails when ob does, and passes its message on", async () => {
   );
 });
 
-// Set OB to an `ob` with `ob schema` to run these against the real thing.
-const real = process.env.OB;
+// The rest runs a real `ob` with `ob schema`: the one `OB` names, else the
+// one on `PATH`.
+const real = ob.findOb(process.env.OB ?? "");
 
-test(
-  "a real ob: findings land on the text they are about",
-  { skip: !real },
-  async () => {
-    const tool = await ob.probe(real!);
-    assert.ok(tool.json, "ob validate plan --format json");
-    const text = [
-      "id: t",
-      'version: "1.0"',
-      "benchmarker: me  # 😀",
-      "api_version: 0.8.0",
-      "software_backend: host",
-      "software_environments:",
-      "  host: {description: h}",
-      "stages:",
-      "  - id: data",
-      "    inptus: [x]",
-      "    modules:",
-      "      - id: d",
-      '        name: "😀"',
-      "        software_environment: hots",
-      "        repository: {url: https://example.org/r, commit: abc}",
-      "    outputs:",
-      '      - {id: counts, path: "{module.id}.json"}',
-      "",
-    ].join("\n");
-    const file = path.join(tmp(), "plan.yaml");
-    const findings = await ob.validate(tool.path, text, file);
-    const lines = new Lines(text);
-    const at = (code: string) => {
-      const finding = findings.find((found) => found.code === code);
-      if (finding === undefined) {
-        throw new Error(`no ${code} finding`);
-      }
-      assert.equal(finding.file, file);
-      const fix = lines.offsets(finding.fix!.range);
-      return [text.slice(fix.start, fix.end), finding.fix!.text];
-    };
-    assert.deepEqual(at("unknown-key"), ["inptus", "inputs"]);
-    assert.deepEqual(at("unknown-environment"), ["hots", "host"]);
-  },
-);
+test("there is an ob to test with", () => {
+  assert.ok(real, "put ob on PATH, or set OB to its path");
+});
 
-test(
-  "a real ob: a plan that is not YAML has a finding, not a failure",
-  { skip: !real },
-  async () => {
-    const findings = await ob.validate(real!, "id: [\n", path.join(tmp(), "plan.yaml"));
-    assert.equal(findings[0].code, "yaml-syntax");
-    assert.equal(findings[0].range!.end_line, null);
-  },
-);
+test("a real ob: findings land on the text they are about", async () => {
+  const tool = await ob.probe(real!);
+  assert.ok(tool.json, "ob validate plan --format json");
+  const text = [
+    "id: t",
+    'version: "1.0"',
+    "benchmarker: me  # 😀",
+    "api_version: 0.8.0",
+    "software_backend: host",
+    "software_environments:",
+    "  host: {description: h}",
+    "stages:",
+    "  - id: data",
+    "    inptus: [x]",
+    "    modules:",
+    "      - id: d",
+    '        name: "😀"',
+    "        software_environment: hots",
+    "        repository: {url: https://example.org/r, commit: abc}",
+    "    outputs:",
+    '      - {id: counts, path: "{module.id}.json"}',
+    "",
+  ].join("\n");
+  const file = path.join(tmp(), "plan.yaml");
+  const findings = await ob.validate(tool.path, text, file);
+  const lines = new Lines(text);
+  const at = (code: string) => {
+    const finding = findings.find((found) => found.code === code);
+    if (finding === undefined) {
+      throw new Error(`no ${code} finding`);
+    }
+    assert.equal(finding.file, file);
+    const fix = lines.offsets(finding.fix!.range);
+    return [text.slice(fix.start, fix.end), finding.fix!.text];
+  };
+  assert.deepEqual(at("unknown-key"), ["inptus", "inputs"]);
+  assert.deepEqual(at("unknown-environment"), ["hots", "host"]);
+});
 
-test("a real ob: the schema is JSON", { skip: !real }, async () => {
+test("a real ob: a plan that is not YAML has a finding, not a failure", async () => {
+  const findings = await ob.validate(real!, "id: [\n", path.join(tmp(), "plan.yaml"));
+  assert.equal(findings[0].code, "yaml-syntax");
+  assert.equal(findings[0].range!.end_line, null);
+});
+
+test("a real ob: the schema is JSON", async () => {
   const tool = await ob.probe(real!);
   assert.ok(tool.schema, "ob schema");
   const document = JSON.parse(await ob.schema(tool.path));

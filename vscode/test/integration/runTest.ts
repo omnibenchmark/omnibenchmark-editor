@@ -11,29 +11,52 @@ import {
   runTests,
 } from "@vscode/test-electron";
 
-// 😀 is one column for ob and two for the editor: line 7 has it before `hots`.
+import { findOb } from "../../src/ob";
+
+// A plan with three things for ob to find. 😀 is one column for ob and two
+// for the editor: line 12 has it before `hots`.
 const PLAN = [
   "id: t",
   "version: 1.0",
+  "benchmarker: me",
+  "api_version: 0.8.0",
   "software_backend: host",
+  "software_environments:",
+  "  host: {description: h}",
   "stages:",
-  "  - inptus: [x]",
-  "    # the next line has the mistake",
-  '    mod: {name: "😀", envname: hots}',
+  "  - id: data",
+  "    inptus: [x]",
+  "    modules:",
+  '      - {id: d, name: "😀", software_environment: hots, repository: {url: https://example.org/r, commit: abc}}',
+  "    outputs:",
+  '      - {id: counts, path: "{module.id}.json"}',
   "",
 ].join("\n");
 
 // out/test/integration -> the extension's folder
 const root = path.resolve(__dirname, "..", "..", "..");
 
+/**
+ * The tests run a real `ob`: the one `OB` names, else the one on `PATH`.
+ * It needs `ob schema`.
+ */
+function realOb(): string {
+  const found = findOb(process.env.OB ?? "");
+  if (found === undefined) {
+    throw new Error(
+      "The tests need ob: put it on PATH, or set OB to its path. " +
+        (process.env.OB ? `OB=${process.env.OB} is not an executable.` : ""),
+    );
+  }
+  return found;
+}
+
 function workspace(): string {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "ob-vscode-"));
   fs.mkdirSync(path.join(folder, ".vscode"));
   fs.writeFileSync(
     path.join(folder, ".vscode", "settings.json"),
-    JSON.stringify({
-      "omnibenchmark.obPath": path.join(root, "test", "integration", "fake-ob.sh"),
-    }),
+    JSON.stringify({ "omnibenchmark.obPath": realOb() }),
   );
   fs.writeFileSync(path.join(folder, "benchmark.yaml"), PLAN);
   fs.writeFileSync(path.join(folder, "found-by-content.yaml"), PLAN);

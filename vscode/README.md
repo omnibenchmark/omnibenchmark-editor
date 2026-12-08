@@ -64,20 +64,23 @@ A YAML file is a plan if its name matches `omnibenchmark.plans.include`
 
 ## Development
 
+The tests run a real `ob`, the one on `PATH` or the one `OB` names. It needs
+`ob schema`.
+
 ```bash
 npm install
 npm run lint          # eslint and prettier
 npm test              # unit tests
-npm run test:vscode   # in a downloaded VS Code, with a stand-in for ob
+npm run test:vscode   # in a downloaded VS Code, alone and with the YAML extension
 npm run package       # omnibenchmark-<version>.vsix, with the changelog of the repository
 ```
+
+`OB=/path/to/ob npm test` uses another `ob` than the one on `PATH`. Press F5 in
+this folder to start VS Code with the extension.
 
 To format, lint and type-check before every commit, install
 [pre-commit](https://pre-commit.com) and run `pre-commit install` once at the
 top of the repository.
-
-`OB=/path/to/ob npm test` also runs the unit tests that call a real `ob`.
-Press F5 in this folder to start VS Code with the extension.
 
 Install the package with **Extensions: Install from VSIX...**.
 

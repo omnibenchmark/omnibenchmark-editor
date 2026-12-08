@@ -146,3 +146,23 @@ test("a real ob: the schema is JSON", async () => {
   const document = JSON.parse(await ob.schema(tool.path));
   assert.equal(document.title, "OmniBenchmark plan");
 });
+
+test("an ob that hangs is stopped, also behind a script that starts it", async () => {
+  // The script does not `exec`: the sleep is a process of its own.
+  const wrapper = executable(
+    path.join(tmp(), "ob"),
+    "#!/bin/sh\nsleep 30\necho done\n",
+  );
+  const started = Date.now();
+  await assert.rejects(
+    ob.run(wrapper, ["schema"], { timeout: 300 }),
+    /ran longer than 0.3 s/,
+  );
+  assert.ok(Date.now() - started < 5000, "the run ended with the timeout");
+
+  const abort = new AbortController();
+  const running = ob.run(wrapper, ["schema"], { signal: abort.signal });
+  setTimeout(() => abort.abort(), 100);
+  await assert.rejects(running, /aborted/);
+  assert.ok(Date.now() - started < 10000, "the run ended with the abort");
+});

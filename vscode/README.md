@@ -9,6 +9,11 @@ plans (`benchmark.yaml`) as you type.
 - **Quick fixes** where `ob` knows one, such as `inptus:` to `inputs:`.
 - **Completion and hover** from the schema of `ob`, through the
   [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml).
+- **The ids of your plan**: after `inputs:` the outputs it declares are
+  offered, after `software_environment:` its environments, and likewise for
+  `gather`, `exclude`, `over` and the labels of `requires`. Go to Definition
+  jumps from an id to where it is declared, Find All References lists where
+  it is named, and hover says what it is.
 
 The extension checks nothing itself. It runs the `ob` you have installed, so
 the editor reports what `ob run` would, for the version you use.
@@ -19,6 +24,8 @@ the editor reports what `ob run` would, for the version you use.
 - An `ob` with `ob schema` (the first release after 0.8.2) and the YAML
   extension, for completion and hover. Without them the diagnostics still
   work.
+- An `ob` with `ob describe plan --symbols` (not released yet), for the ids
+  of the plan.
 - Linux or macOS, as `ob` itself. On Windows, use WSL or a remote session.
 
 ## Which `ob` is used
@@ -59,6 +66,8 @@ A YAML file is a plan if its name matches `omnibenchmark.plans.include`
   for those, so each shows once, and keeps `ob`'s quick fixes for them.
 - A field that the `api_version` of the plan does not have is reported by
   both, so it may show twice.
+- `ob` lists the ids of a plan only while it is valid YAML. While a line is
+  half typed, completion offers the ids of the last text `ob` could read.
 - A plan with a `# yaml-language-server: $schema=...` line keeps the schema
   that line names.
 

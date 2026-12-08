@@ -34,6 +34,7 @@ jobs:
         run: |
           REPO=git+https://github.com/omnibenchmark/omnibenchmark
           for source in \
+            "omnibenchmark @ $REPO@feat/plan-symbols" \
             "omnibenchmark @ $REPO@feat/plan-schema" \
             "omnibenchmark @ $REPO@main" \
             "omnibenchmark"

@@ -5,6 +5,8 @@ import * as path from "node:path";
 
 import * as vscode from "vscode";
 
+import * as ob from "../../src/ob";
+
 function file(name: string): vscode.Uri {
   return vscode.Uri.file(
     path.join(vscode.workspace.workspaceFolders![0].uri.fsPath, name),
@@ -123,6 +125,114 @@ async function saysWhenObIsNotThere(): Promise<void> {
   assert.deepEqual(codes(await diagnosticsOf(document)), ALL);
 }
 
+/** Whether the ob of the workspace lists the ids of a plan. */
+async function listsIds(): Promise<boolean> {
+  const obPath = vscode.workspace
+    .getConfiguration("omnibenchmark")
+    .get<string>("obPath");
+  return (await ob.probe(obPath!)).symbols;
+}
+
+/** The position of the `nth` `word` on `line`, a character into it. */
+function inside(
+  document: vscode.TextDocument,
+  line: number,
+  word: string,
+): vscode.Position {
+  const column = document.lineAt(line).text.lastIndexOf(word);
+  assert.notEqual(column, -1, `${word} on line ${line + 1}`);
+  return new vscode.Position(line, column + 1);
+}
+
+function places(document: vscode.TextDocument, found: vscode.Location[]): string[] {
+  return found
+    .map((l) => `${l.range.start.line + 1}: ${document.getText(l.range)}`)
+    .sort();
+}
+
+async function goesToWhereAnIdIsDeclared(): Promise<void> {
+  const document = await open("ids.yaml");
+  const definition = (line: number, word: string) =>
+    vscode.commands.executeCommand<vscode.Location[]>(
+      "vscode.executeDefinitionProvider",
+      document.uri,
+      inside(document, line, word),
+    );
+  assert.deepEqual(places(document, await definition(14, "counts")), ["13: counts"]);
+  // After the emoji: ob counts it as one column, the editor as two.
+  assert.deepEqual(places(document, await definition(10, "host")), ["7: host"]);
+  // A key of the plan is no id.
+  assert.deepEqual(await definition(14, "inputs"), []);
+}
+
+async function saysWhatAnIdIsAndWhereItIsNamed(): Promise<void> {
+  const document = await open("ids.yaml");
+  const hovers = await vscode.commands.executeCommand<vscode.Hover[]>(
+    "vscode.executeHoverProvider",
+    document.uri,
+    inside(document, 10, "host"),
+  );
+  const text = hovers
+    .flatMap((hover) => hover.contents)
+    .map((content) => (typeof content === "string" ? content : content.value))
+    .join("\n");
+  assert.match(text, /\*\*environment\*\* `host`, line 7/);
+  assert.match(text, /the(&nbsp;| )host/);
+  const references = await vscode.commands.executeCommand<vscode.Location[]>(
+    "vscode.executeReferenceProvider",
+    document.uri,
+    inside(document, 12, "counts"),
+  );
+  assert.ok(
+    places(document, references).includes("15: counts"),
+    `the input in ${places(document, references)}`,
+  );
+}
+
+async function completesIdsWhileThePlanIsNotYaml(): Promise<void> {
+  const document = await open("ids.yaml");
+  // The list of the text as it is, before the line is broken.
+  await vscode.commands.executeCommand(
+    "vscode.executeDefinitionProvider",
+    document.uri,
+    inside(document, 14, "counts"),
+  );
+  const line = document.lineAt(14);
+  const edit = new vscode.WorkspaceEdit();
+  edit.replace(document.uri, line.range, "    inputs: [");
+  assert.ok(await vscode.workspace.applyEdit(edit));
+  const completion = await vscode.commands.executeCommand<vscode.CompletionList>(
+    "vscode.executeCompletionItemProvider",
+    document.uri,
+    document.lineAt(14).range.end,
+  );
+  const outputs = completion.items
+    .filter((item) => item.detail?.startsWith("output of stage"))
+    .sort((a, b) => a.sortText!.localeCompare(b.sortText!))
+    .map((item) => `${String(item.label)}: ${item.detail}`);
+  // What is declared above the cursor comes first.
+  assert.deepEqual(outputs, [
+    "counts: output of stage data",
+    "result: output of stage methods",
+  ]);
+  // Where an environment goes, no output is offered.
+  const elsewhere = await vscode.commands.executeCommand<vscode.CompletionList>(
+    "vscode.executeCompletionItemProvider",
+    document.uri,
+    inside(document, 10, "host"),
+  );
+  const offered = elsewhere.items.filter((item) => item.detail !== undefined);
+  assert.deepEqual(
+    offered.filter((item) => item.detail === "environment").map((item) => item.label),
+    ["host"],
+  );
+  assert.deepEqual(
+    offered.filter((item) => item.detail?.startsWith("output")),
+    [],
+  );
+  await vscode.commands.executeCommand("workbench.action.files.revert");
+}
+
 /** Line 10 of the plan, where the unknown key `inptus` is. */
 const KEY_LINE = 9;
 
@@ -186,5 +296,21 @@ export async function run(): Promise<void> {
   for (const test of tests) {
     await test();
     console.log(`ok - ${test.name}`);
+  }
+  if (process.env.OB_TEST_WITH_YAML) {
+    return;
+  }
+  const ids = [
+    goesToWhereAnIdIsDeclared,
+    saysWhatAnIdIsAndWhereItIsNamed,
+    completesIdsWhileThePlanIsNotYaml,
+  ];
+  // An ob before `describe plan --symbols` has no ids to give.
+  const lists = await listsIds();
+  for (const test of ids) {
+    if (lists) {
+      await test();
+    }
+    console.log(`${lists ? "ok" : "skipped"} - ${test.name}`);
   }
 }

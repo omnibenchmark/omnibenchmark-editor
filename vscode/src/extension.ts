@@ -2,8 +2,9 @@
  * Check OmniBenchmark plans in the editor.
  *
  * The extension checks nothing itself. It runs the user's `ob` on the text of
- * the plan and shows what `ob validate plan` reports, with its fixes, and it
- * hands the output of `ob schema` to the YAML extension.
+ * the plan and shows what `ob validate plan` reports, with its fixes, it
+ * hands the output of `ob schema` to the YAML extension, and it completes and
+ * follows the ids that `ob describe plan --symbols` lists.
  */
 
 import * as vscode from "vscode";
@@ -14,6 +15,7 @@ import {
   looksLikePlan,
   withDistinctFixes,
 } from "./findings";
+import { PlanIds } from "./ids";
 import * as ob from "./ob";
 import { Lines } from "./positions";
 import { PlanSchema } from "./schema";
@@ -38,6 +40,7 @@ let log: vscode.LogOutputChannel;
 let diagnostics: vscode.DiagnosticCollection;
 let status: vscode.LanguageStatusItem;
 let schema: PlanSchema;
+let ids: PlanIds;
 /** The `ob` in use, or undefined if none was found. */
 let tool: ob.Ob | undefined;
 /** Files the user asked to check, whatever their name and content. */
@@ -103,6 +106,7 @@ function tellOnce(key: string, message: string, ...actions: string[]): void {
 /** Find `ob`, see what it can do and load its schema. */
 async function loadOb(): Promise<void> {
   tool = undefined;
+  ids.clear();
   const configured = settings().get<string>("obPath", "");
   const obPath = ob.findOb(configured);
   if (obPath === undefined) {
@@ -145,6 +149,12 @@ async function loadOb(): Promise<void> {
       `OmniBenchmark: ob ${tool.version} at ${tool.path} cannot report ` +
         `diagnostics as JSON. Upgrade to omnibenchmark ${ob.MINIMUM_VERSION} ` +
         "or later.",
+    );
+  }
+  if (!tool.symbols) {
+    log.info(
+      `ob ${tool.version} has no 'ob describe plan --symbols': no completion ` +
+        "of ids, no go to definition.",
     );
   }
   await loadSchema();
@@ -241,6 +251,7 @@ function clear(uri: vscode.Uri): void {
   pending.delete(key);
   fixes.delete(key);
   diagnostics.delete(uri);
+  ids.clear(uri);
 }
 
 /** Check `document` now, dropping a check of it that is still running. */
@@ -289,10 +300,16 @@ function when(document: vscode.TextDocument): string {
 
 function checkAllOpen(): void {
   for (const document of vscode.workspace.textDocuments) {
-    if (isPlan(document) && when(document) !== "off") {
+    if (!isPlan(document)) {
+      clear(document.uri);
+      continue;
+    }
+    void ids.refresh(document);
+    if (when(document) !== "off") {
       schedule(document, 0);
     } else {
-      clear(document.uri);
+      diagnostics.delete(document.uri);
+      fixes.delete(document.uri.toString());
     }
   }
 }
@@ -329,17 +346,22 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   status.name = "OmniBenchmark";
   status.command = { command: "omnibenchmark.showLog", title: "Show Log" };
   schema = new PlanSchema(isPlanUri);
+  ids = new PlanIds(() => tool, isPlan, log);
+  const plans: vscode.DocumentSelector = { language: "yaml", scheme: "file" };
 
   context.subscriptions.push(
     log,
     diagnostics,
     status,
-    vscode.languages.registerCodeActionsProvider(
-      { language: "yaml", scheme: "file" },
-      quickFixes,
-      { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] },
-    ),
+    vscode.languages.registerCodeActionsProvider(plans, quickFixes, {
+      providedCodeActionKinds: [vscode.CodeActionKind.QuickFix],
+    }),
+    vscode.languages.registerCompletionItemProvider(plans, ids, " ", "[", ","),
+    vscode.languages.registerDefinitionProvider(plans, ids),
+    vscode.languages.registerHoverProvider(plans, ids),
+    vscode.languages.registerReferenceProvider(plans, ids),
     vscode.workspace.onDidOpenTextDocument((document) => {
+      void ids.refresh(document);
       if (isPlan(document) && when(document) !== "off") {
         schedule(document, 0);
       }
@@ -408,4 +430,5 @@ export function deactivate(): void {
     waiting.abort?.abort();
   }
   pending.clear();
+  ids.clear();
 }

@@ -33,6 +33,30 @@ const PLAN = [
   "",
 ].join("\n");
 
+// A plan whose ids name each other. Line 11 has 😀 before `host`.
+const IDS = [
+  "id: t",
+  'version: "1.0"',
+  "benchmarker: me",
+  "api_version: 0.8.0",
+  "software_backend: host",
+  "software_environments:",
+  "  host: {description: the host}",
+  "stages:",
+  "  - id: data",
+  "    modules:",
+  '      - {id: d, name: "😀", software_environment: host, repository: {url: https://example.org/r, commit: abc}}',
+  "    outputs:",
+  '      - {id: counts, path: "{module.id}.json"}',
+  "  - id: methods",
+  "    inputs: [counts]",
+  "    modules:",
+  "      - {id: m, repository: {url: https://example.org/m, commit: abc}}",
+  "    outputs:",
+  "      - {id: result, path: result.json}",
+  "",
+].join("\n");
+
 // out/test/integration -> the extension's folder
 const root = path.resolve(__dirname, "..", "..", "..");
 
@@ -60,6 +84,7 @@ function workspace(): string {
   );
   fs.writeFileSync(path.join(folder, "benchmark.yaml"), PLAN);
   fs.writeFileSync(path.join(folder, "found-by-content.yaml"), PLAN);
+  fs.writeFileSync(path.join(folder, "ids.yaml"), IDS);
   fs.writeFileSync(path.join(folder, "other.yaml"), "a: 1\n");
   return folder;
 }

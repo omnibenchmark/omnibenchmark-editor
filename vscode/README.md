@@ -1,0 +1,85 @@
+# OmniBenchmark for VS Code
+
+Checks [OmniBenchmark](https://github.com/omnibenchmark/omnibenchmark) benchmark
+plans (`benchmark.yaml`) as you type.
+
+- **Diagnostics** from `ob validate plan`: an input that names no output, an
+  undeclared software environment, a missing environment file, and every
+  other rule of the plan, at the place that breaks it.
+- **Quick fixes** where `ob` knows one, such as `inptus:` to `inputs:`.
+- **Completion and hover** from the schema of `ob`, through the
+  [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml).
+
+The extension checks nothing itself. It runs the `ob` you have installed, so
+the editor reports what `ob run` would, for the version you use.
+
+## Requirements
+
+- `ob` from omnibenchmark 0.8.1 or later, for the diagnostics.
+- An `ob` with `ob schema` (the first release after 0.8.2) and the YAML
+  extension, for completion and hover. Without them the diagnostics still
+  work.
+- Linux or macOS, as `ob` itself. On Windows, use WSL or a remote session.
+
+## Which `ob` is used
+
+1. The `omnibenchmark.obPath` setting, if set.
+2. `.pixi/envs/*/bin/ob` in the workspace, `default` first.
+3. `.venv/bin/ob` in the workspace.
+4. `ob` on `PATH`.
+
+The language status item of a YAML file (`{}` in the status bar) shows the
+version in use. Run **OmniBenchmark: Find ob Again and Reload the Schema**
+after you install or upgrade `ob`.
+
+## Which files are plans
+
+A YAML file is a plan if its name matches `omnibenchmark.plans.include`
+(default `**/benchmark*.{yaml,yml}`), or if it has the top-level keys
+`stages:` and `software_backend:`. To check any other file once, run
+**OmniBenchmark: Validate This File as a Plan**.
+
+## Settings
+
+| Setting | Default | What it does |
+|---|---|---|
+| `omnibenchmark.obPath` | empty | Path to `ob` |
+| `omnibenchmark.plans.include` | `["**/benchmark*.{yaml,yml}"]` | Files that are plans |
+| `omnibenchmark.plans.detectByContent` | `true` | Also find plans by their top-level keys |
+| `omnibenchmark.validate.run` | `onType` | `onType`, `onSave` or `off` |
+| `omnibenchmark.validate.ignore` | `[]` | Codes to hide, such as `missing-file` |
+| `omnibenchmark.schema.enable` | `true` | Give the schema of `ob` to the YAML extension |
+
+## Good to know
+
+- With the schema in use, the YAML extension reports syntax errors, missing
+  fields, unknown keys and wrong types. The extension hides `ob`'s findings
+  for those, so each shows once, and keeps `ob`'s quick fixes for them.
+- A field that the `api_version` of the plan does not have is reported by
+  both, so it may show twice.
+- A plan with a `# yaml-language-server: $schema=...` line keeps the schema
+  that line names.
+
+## Development
+
+```bash
+npm install
+npm test              # unit tests
+npm run test:vscode   # in a downloaded VS Code, with a stand-in for ob
+npm run package       # omnibenchmark-<version>.vsix
+```
+
+`OB=/path/to/ob npm test` also runs the unit tests that call a real `ob`.
+Press F5 in this folder to start VS Code with the extension.
+
+Install the package with **Extensions: Install from VSIX...**.
+
+| File | What it holds |
+|---|---|
+| `src/ob.ts` | finding and running `ob` |
+| `src/findings.ts` | the JSON of `ob validate plan` |
+| `src/positions.ts` | lines and columns of `ob` to offsets in the editor |
+| `src/schema.ts` | the schema of `ob` for the YAML extension |
+| `src/extension.ts` | the editor: when to check, diagnostics, quick fixes |
+
+Only the last two import `vscode`.

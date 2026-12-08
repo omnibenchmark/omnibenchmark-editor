@@ -18,7 +18,7 @@ Early development. The plan is in
 
 | Editor | Folder | State |
 |---|---|---|
-| VS Code | `vscode/` | in progress |
+| VS Code | [`vscode/`](vscode/README.md) | diagnostics, quick fixes, completion and hover; not published yet |
 
 Other editors can already use the schema and the command-line output without
 this repository: see

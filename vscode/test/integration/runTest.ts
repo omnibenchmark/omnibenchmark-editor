@@ -1,0 +1,78 @@
+/** Start VS Code with the extension and run `suite.ts` inside it. */
+
+import { spawnSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+
+import {
+  downloadAndUnzipVSCode,
+  resolveCliArgsFromVSCodeExecutablePath,
+  runTests,
+} from "@vscode/test-electron";
+
+// 😀 is one column for ob and two for the editor: line 7 has it before `hots`.
+const PLAN = [
+  "id: t",
+  "version: 1.0",
+  "software_backend: host",
+  "stages:",
+  "  - inptus: [x]",
+  "    # the next line has the mistake",
+  '    mod: {name: "😀", envname: hots}',
+  "",
+].join("\n");
+
+// out/test/integration -> the extension's folder
+const root = path.resolve(__dirname, "..", "..", "..");
+
+function workspace(): string {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "ob-vscode-"));
+  fs.mkdirSync(path.join(folder, ".vscode"));
+  fs.writeFileSync(
+    path.join(folder, ".vscode", "settings.json"),
+    JSON.stringify({
+      "omnibenchmark.obPath": path.join(root, "test", "integration", "fake-ob.sh"),
+    }),
+  );
+  fs.writeFileSync(path.join(folder, "benchmark.yaml"), PLAN);
+  fs.writeFileSync(path.join(folder, "found-by-content.yaml"), PLAN);
+  fs.writeFileSync(path.join(folder, "other.yaml"), "a: 1\n");
+  return folder;
+}
+
+async function main(): Promise<void> {
+  const vscodeExecutablePath = await downloadAndUnzipVSCode();
+  const common = {
+    vscodeExecutablePath,
+    extensionDevelopmentPath: root,
+    extensionTestsPath: path.join(__dirname, "suite.js"),
+  };
+
+  // The extension alone.
+  await runTests({
+    ...common,
+    launchArgs: [workspace(), "--disable-extensions", "--disable-workspace-trust"],
+  });
+
+  // With the YAML extension, which takes the schema. Needs the network.
+  const [cli, ...args] = resolveCliArgsFromVSCodeExecutablePath(vscodeExecutablePath);
+  const installed = spawnSync(
+    cli,
+    [...args, "--install-extension", "redhat.vscode-yaml", "--force"],
+    { stdio: "inherit" },
+  );
+  if (installed.status !== 0) {
+    throw new Error("could not install redhat.vscode-yaml");
+  }
+  await runTests({
+    ...common,
+    extensionTestsEnv: { OB_TEST_WITH_YAML: "1" },
+    launchArgs: [workspace(), "--disable-workspace-trust"],
+  });
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

@@ -75,7 +75,7 @@ test("a collection inside another is read by its own key", () => {
   assert.equal(expected(inStage("    inputs: [a, foo: |")), undefined);
   // A flow collection that runs over lines.
   assert.equal(expected(inStage("    inputs: [\n      a, |")), "output");
-  assert.equal(expected(inStage("    inputs: [a,\n   b|")), "output");
+  assert.equal(expected(inStage("    inputs: [a,\n       b|")), "output");
   assert.equal(expected(inStage("    inputs: &i [|")), "output");
   assert.equal(expected(inStage('    "inputs": [|')), "output");
   assert.equal(
@@ -172,6 +172,59 @@ test("what is quoted, commented or in a block scalar is not read as the plan", (
   );
   assert.equal(expected(inStage("    name: it's\n    over: |")), "capture");
   assert.equal(expected(inStage("    name: a[1\n    over: |")), "capture");
+});
+
+test("what is left open above ends where the plan goes on", () => {
+  const at = (marked: string) => {
+    const offset = marked.indexOf("¦");
+    return expectedAt(marked.replace("¦", ""), offset);
+  };
+  // A blank line in a block scalar, also right after its header.
+  const scalar = (rest: string) =>
+    `id: b\ndescription: |\n\n  First paragraph.\n\n  Second.\n${inStage(rest)}`;
+  assert.equal(at(scalar("    inputs: [¦")), "output");
+  assert.equal(at(scalar("    inputs: [¦").replace(/\n/g, "\r\n")), "output");
+  assert.equal(at("id: b\ndescription: >\n\n  Fi¦rst.\n"), undefined);
+  // A block scalar of an item ends at the next key of that item.
+  assert.equal(
+    at("stages:\n  - description: |\n      x\n    id: s\n    inputs: [¦"),
+    "output",
+  );
+  assert.equal(
+    at(
+      inStage(
+        "    modules:\n      - description: >\n          x\n        software_environment: ¦",
+      ),
+    ),
+    "environment",
+  );
+  // A bracket that is not closed yet.
+  assert.equal(at(inStage("    inputs: [a, b\n    over: ¦")), "capture");
+  assert.equal(
+    at(
+      inStage(
+        "    inputs: [a\n    modules:\n      - id: m\n        software_environment: ¦",
+      ),
+    ),
+    "environment",
+  );
+  assert.equal(
+    at(
+      `software_environments:\n  py: {conda: a\n${inModule("        software_environment: ¦")}`,
+    ),
+    "environment",
+  );
+  assert.equal(at(inStage("    inputs: [a\n  - id: t\n    inputs: [¦")), "output");
+  assert.equal(at(`a: [\n---\n${inStage("    over: ¦")}`), "capture");
+  assert.equal(at(inStage("    name: [draft\n    over: ¦")), "capture");
+  assert.equal(at(inStage("    path: {dataset/x.txt\n    over: ¦")), "capture");
+  // A quote that is not closed yet.
+  assert.equal(at(inStage('    name: "abc\n    inputs: [¦')), "output");
+  assert.equal(at(inStage("    name: 'abc\n  - id: t\n    inputs: [¦")), "output");
+  // One that is closed, on a later line, still is one scalar.
+  assert.equal(at(inStage('    name: "abc\n      over: ¦"\n')), undefined);
+  // The start of a line is that line, not the end of the one above.
+  assert.equal(at(inStage("    inputs:\n¦")), undefined);
 });
 
 test("lines may end in CRLF or CR", () => {
@@ -272,5 +325,8 @@ test("ob lists the ids of a plan and where they are", async (t) => {
     ["environment r-env", "output counts", "output nope"],
   );
   // A plan that is not YAML has no list.
-  await assert.rejects(ob.symbols(obPath, "stages: [", file), /Failed to read/);
+  await assert.rejects(
+    ob.symbols(obPath, "stages: [", file),
+    (error) => error instanceof ob.NotReadable && /Failed to read/.test(error.message),
+  );
 });

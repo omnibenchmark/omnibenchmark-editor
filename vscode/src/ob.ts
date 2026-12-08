@@ -63,7 +63,13 @@ export function findOb(configured: string, envPath?: string): string | undefined
   return candidates(configured, envPath).find(isExecutable);
 }
 
-/** Run `ob` with `args`, giving it `stdin` if any. */
+/**
+ * Run `ob` with `args`, giving it `stdin` if any.
+ *
+ * `ob` runs in a process group of its own, and the whole group is stopped
+ * on a timeout or an abort: `ob` may be a script that starts the real one,
+ * and stopping the script alone would leave that running.
+ */
 export function run(
   obPath: string,
   args: string[],
@@ -76,30 +82,58 @@ export function run(
 ): Promise<RunResult> {
   return new Promise((resolve, reject) => {
     const timeout = options.timeout ?? RUN_TIMEOUT;
+    if (options.signal?.aborted) {
+      reject(new Error("aborted"));
+      return;
+    }
     const child = spawn(obPath, args, {
       cwd: options.cwd,
-      signal: options.signal,
-      // An ob that hangs, in a broken environment or on a slow disk, is stopped.
-      timeout,
+      detached: true,
       stdio: ["pipe", "pipe", "pipe"],
     });
     let stdout = "";
     let stderr = "";
+    let settled = false;
+    const stop = () => {
+      try {
+        if (child.pid !== undefined) {
+          process.kill(-child.pid, "SIGTERM");
+        }
+      } catch {
+        // The group is gone already.
+      }
+    };
+    const settle = (end: () => void) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      clearTimeout(timer);
+      options.signal?.removeEventListener("abort", onAbort);
+      end();
+    };
+    // Not on `close`, which waits for every process that holds the output.
+    const timer = setTimeout(() => {
+      stop();
+      settle(() =>
+        reject(new Error(`ob ${args[0]} ran longer than ${timeout / 1000} s`)),
+      );
+    }, timeout);
+    const onAbort = () => {
+      stop();
+      settle(() => reject(new Error("aborted")));
+    };
+    options.signal?.addEventListener("abort", onAbort);
     child.stdout.setEncoding("utf8").on("data", (chunk) => (stdout += chunk));
     child.stderr.setEncoding("utf8").on("data", (chunk) => (stderr += chunk));
-    child.on("error", reject);
-    child.on("close", (code, signal) => {
-      if (code === null && !options.signal?.aborted) {
-        reject(
-          new Error(
-            `ob ${args[0]} was stopped (${signal ?? "no exit code"}): ` +
-              `it may have run longer than ${timeout / 1000} s`,
-          ),
-        );
-      } else {
-        resolve({ code, stdout, stderr });
-      }
-    });
+    child.on("error", (error) => settle(() => reject(error)));
+    child.on("close", (code, signal) =>
+      settle(() =>
+        code === null
+          ? reject(new Error(`ob ${args[0]} was killed (${signal ?? "no exit code"})`))
+          : resolve({ code, stdout, stderr }),
+      ),
+    );
     // ob may exit before it reads all of stdin.
     child.stdin.on("error", () => undefined);
     child.stdin.end(options.stdin ?? "");
@@ -155,7 +189,7 @@ export async function validate(
 
 /** The JSON schema of the plan, as the `ob` at `obPath` reads plans. */
 export async function schema(obPath: string): Promise<string> {
-  const result = await run(obPath, ["schema"]);
+  const result = await run(obPath, ["schema"], { timeout: PROBE_TIMEOUT });
   if (result.code !== 0) {
     throw new Error(result.stderr.trim() || `ob schema exited with ${result.code}`);
   }
@@ -163,10 +197,13 @@ export async function schema(obPath: string): Promise<string> {
   return result.stdout;
 }
 
+/** `ob` ran and could not read the plan: it is not YAML just now. */
+export class NotReadable extends Error {}
+
 /**
  * The ids that `text` declares and names, read as if saved at `file`. `ob`
  * lists them for a plan that does not validate, but not for one that is not
- * YAML: then this throws.
+ * YAML: then this throws `NotReadable`.
  */
 export async function symbols(
   obPath: string,
@@ -181,8 +218,12 @@ export async function symbols(
     cwd: fs.existsSync(folder) ? folder : undefined,
     signal,
   });
+  const message = result.stderr.trim() || `ob exited with ${result.code}`;
+  if (result.code === 1) {
+    throw new NotReadable(message);
+  }
   if (result.code !== 0) {
-    throw new Error(result.stderr.trim() || `ob exited with ${result.code}`);
+    throw new Error(message);
   }
   return parseSymbols(result.stdout);
 }

@@ -133,13 +133,18 @@ export class PlanIds
         }
       })
       .catch((error: unknown) => {
-        // Not YAML just now: the last list stays, and ob is not asked again
-        // for this text.
-        if (!abort.signal.aborted) {
+        if (abort.signal.aborted) {
+          return;
+        }
+        const message = error instanceof Error ? error.message : String(error);
+        if (error instanceof ob.NotReadable) {
+          // Not YAML just now: the last list stays, and ob is not asked
+          // again for this text.
           this.unreadable.set(key, version);
-          this.log.debug(
-            `ob describe plan --symbols: ${error instanceof Error ? error.message : String(error)}`,
-          );
+          this.log.debug(`ob describe plan --symbols: ${message}`);
+        } else {
+          // ob itself failed: it may work the next time.
+          this.log.warn(`ob describe plan --symbols failed: ${message}`);
         }
       })
       .finally(() => {
@@ -211,6 +216,7 @@ export class PlanIds
   async provideCompletionItems(
     document: vscode.TextDocument,
     position: vscode.Position,
+    token: vscode.CancellationToken,
   ): Promise<vscode.CompletionItem[] | undefined> {
     if (!this.isPlan(document)) {
       return undefined;
@@ -222,16 +228,25 @@ export class PlanIds
       return undefined;
     }
     const key = document.uri.toString();
-    // The ids of the text as it is, if ob reads it soon enough: a line being
-    // typed is seldom YAML, and then the last list has to do.
-    const refreshed = this.refresh(document);
     if (this.listed.has(key)) {
-      await Promise.race([
-        refreshed,
-        new Promise((resolve) => setTimeout(resolve, COMPLETION_WAIT_MS)),
-      ]);
+      // Each change makes the extension ask ob, after a pause. If ob is
+      // running, its answer may come soon enough; if not, the last list has
+      // to do: a line being typed is seldom YAML. No ob is started here, or
+      // one would start with every key.
+      const running = this.running.get(key)?.done;
+      if (running !== undefined) {
+        let timer: NodeJS.Timeout | undefined;
+        await Promise.race([
+          running,
+          new Promise((resolve) => (timer = setTimeout(resolve, COMPLETION_WAIT_MS))),
+        ]);
+        clearTimeout(timer);
+      }
     } else {
-      await refreshed;
+      await this.refresh(document);
+    }
+    if (token.isCancellationRequested) {
+      return undefined;
     }
     const listed = this.listed.get(key);
     if (listed === undefined) {

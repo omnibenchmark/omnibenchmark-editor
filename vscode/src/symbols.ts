@@ -190,110 +190,138 @@ const isSpace = (ch: string | undefined) => ch === " " || ch === "\t";
  * reads text that is not YAML yet, and only as far as this needs.
  */
 function placeAt(text: string, offset: number): Place {
-  let stack: Frame[] = [{ open: "", token: "", done: false }];
+  const line0 = (): Frame[] => [{ open: "", token: "", done: false }];
+  let stack = line0();
   let lineStart = 0;
   let dash = false;
   let quote: string | undefined;
   let comment = false;
-  /** The indentation of the key of a block scalar, while inside one. */
+  /** The indentation a block scalar is deeper than, while inside one. */
   let scalar: number | undefined;
   let inScalar = false;
+  /** Of the line where the outermost open collection starts. */
   let indent = 0;
+  let keyColumn = 0;
 
-  for (let i = 0; i < offset; i++) {
-    const ch = text[i];
-    if (i === 0 || (isBreak(text[i - 1]) && !(text[i - 1] === "\r" && ch === "\n"))) {
-      // A new line.
-      let end = i;
-      while (end < text.length && !isBreak(text[end])) {
-        end++;
-      }
-      const line = text.slice(i, end);
-      const lineIndent = line.length - line.trimStart().length;
-      comment = false;
-      inScalar = false;
-      if (scalar !== undefined) {
-        if (line.trim() === "" || lineIndent > scalar) {
-          inScalar = true;
-          i = Math.min(end, offset) - 1;
-          continue;
-        }
-        scalar = undefined;
-      }
-      if (stack.length === 1 && quote === undefined) {
-        stack = [{ open: "", token: "", done: false }];
-        lineStart = i;
-        dash = false;
-        indent = lineIndent;
-      }
+  // Line by line. `<=`: a cursor at the start of a line is on that line.
+  let start = 0;
+  while (start <= offset) {
+    let end = start;
+    while (end < text.length && !isBreak(text[end])) {
+      end++;
     }
-    const frame = stack[stack.length - 1];
-    if (comment) {
+    const next = end + (text[end] === "\r" && text[end + 1] === "\n" ? 2 : 1);
+    const line = text.slice(start, end);
+    const content = line.trimStart();
+    const lineIndent = line.length - content.length;
+    const onThisLine = offset <= end;
+    comment = false;
+    inScalar = false;
+    if (scalar !== undefined && (content === "" || lineIndent > scalar)) {
+      inScalar = true;
+      if (onThisLine) {
+        break;
+      }
+      start = next;
       continue;
     }
-    if (quote !== undefined) {
-      if (quote === '"' && ch === "\\") {
-        frame.token += text[i + 1] ?? "";
-        i++;
-      } else if (ch === quote && quote === "'" && text[i + 1] === "'") {
-        frame.token += "'";
-        i++;
-      } else if (ch === quote) {
-        quote = undefined;
-        frame.done = true;
+    scalar = undefined;
+    // A bracket or a quote that was opened above and never closed, as while
+    // one types: it ends where the plan goes on at its depth or less.
+    if (
+      (stack.length > 1 || quote !== undefined) &&
+      content !== "" &&
+      !content.startsWith("#") &&
+      lineIndent <= indent &&
+      !/^[\]}]/.test(content)
+    ) {
+      stack = line0();
+      quote = undefined;
+    }
+    if (stack.length === 1 && quote === undefined) {
+      stack = line0();
+      lineStart = start;
+      dash = false;
+      indent = lineIndent;
+      keyColumn = lineIndent;
+    }
+
+    const stop = Math.min(end, offset);
+    for (let i = start; i < stop; i++) {
+      const ch = text[i];
+      const frame = stack[stack.length - 1];
+      if (quote !== undefined) {
+        if (quote === '"' && ch === "\\") {
+          frame.token += text[i + 1] ?? "";
+          i++;
+        } else if (ch === quote && quote === "'" && text[i + 1] === "'") {
+          frame.token += "'";
+          i++;
+        } else if (ch === quote) {
+          quote = undefined;
+          frame.done = true;
+        } else {
+          frame.token += ch;
+        }
+        continue;
+      }
+      const empty = frame.token.trim() === "";
+      const after = i + 1 < end ? text[i + 1] : undefined;
+      if (ch === "#" && (i === start || isSpace(text[i - 1]))) {
+        comment = true;
+        break;
+      } else if (
+        ch === "-" &&
+        stack.length === 1 &&
+        empty &&
+        frame.key === undefined &&
+        (after === undefined || isSpace(after))
+      ) {
+        dash = true;
+        keyColumn = i - start + 2;
+      } else if ((ch === '"' || ch === "'") && empty) {
+        quote = ch;
+        frame.token = "";
+      } else if (
+        (ch === "[" || ch === "{") &&
+        (empty || /^[&!]\S*$/.test(frame.token.trim()))
+      ) {
+        stack.push({ open: ch, opener: frame.key, token: "", done: false });
+      } else if ((ch === "]" || ch === "}") && stack.length > 1) {
+        stack.pop();
+        stack[stack.length - 1].done = true;
+      } else if (ch === "," && stack.length > 1) {
+        frame.key = undefined;
+        frame.token = "";
+        frame.done = false;
+      } else if (
+        ch === ":" &&
+        (after === undefined ||
+          isSpace(after) ||
+          (stack.length > 1 && (frame.done || ",[]{}".includes(after))))
+      ) {
+        frame.key = frame.token.trim();
+        frame.token = "";
+        frame.done = false;
       } else {
         frame.token += ch;
       }
-      continue;
     }
-    const empty = frame.token.trim() === "";
-    const next = text[i + 1];
-    if (isBreak(ch)) {
-      if (stack.length === 1 && /^[|>][+-]?\d*$/.test(frame.token.trim())) {
-        scalar = indent;
-      }
-      frame.token += " ";
-    } else if (
-      ch === "#" &&
-      (i === 0 || isSpace(text[i - 1]) || isBreak(text[i - 1]))
-    ) {
-      comment = true;
-    } else if (
-      ch === "-" &&
+    if (onThisLine) {
+      break;
+    }
+    // The end of the line.
+    const frame = stack[stack.length - 1];
+    if (
       stack.length === 1 &&
-      empty &&
-      frame.key === undefined &&
-      (next === undefined || isSpace(next) || isBreak(next))
+      quote === undefined &&
+      /^[|>][+-]?\d*$/.test(frame.token.trim())
     ) {
-      dash = true;
-    } else if ((ch === '"' || ch === "'") && empty) {
-      quote = ch;
-      frame.token = "";
-    } else if (
-      (ch === "[" || ch === "{") &&
-      (empty || /^[&!]\S*$/.test(frame.token.trim()))
-    ) {
-      stack.push({ open: ch, opener: frame.key, token: "", done: false });
-    } else if ((ch === "]" || ch === "}") && stack.length > 1) {
-      stack.pop();
-      stack[stack.length - 1].done = true;
-    } else if (ch === "," && stack.length > 1) {
-      frame.key = undefined;
-      frame.token = "";
-      frame.done = false;
-    } else if (
-      ch === ":" &&
-      (next === undefined ||
-        isSpace(next) ||
-        isBreak(next) ||
-        (stack.length > 1 && (frame.done || ",[]{}".includes(next))))
-    ) {
-      frame.key = frame.token.trim();
-      frame.token = "";
-      frame.done = false;
-    } else {
-      frame.token += ch;
+      // The text of `key: |` is deeper than the key; of `- |`, than the dash.
+      scalar = frame.key === undefined ? indent : keyColumn;
     }
+    frame.token += " ";
+    start = next;
   }
   return { stack, lineStart, dash, prose: comment || inScalar };
 }

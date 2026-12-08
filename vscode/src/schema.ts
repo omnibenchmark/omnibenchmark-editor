@@ -16,22 +16,30 @@ interface YamlExtensionApi {
   registerContributor(
     schema: string,
     requestSchema: (resource: string) => string | undefined,
-    requestSchemaContent: (uri: string) => string | undefined,
+    requestSchemaContent: (uri: string) => string | Promise<string> | undefined,
     label?: string,
   ): boolean;
 }
 
 export class PlanSchema {
-  private content: string | undefined;
   private generation = 0;
+  private registering: Promise<boolean> | undefined;
   private registered = false;
+  /** Whether `ob` gave a schema: undefined until that is known. */
+  private has: boolean | undefined;
 
-  /** `isPlan` says whether the file at a URI is a plan. */
-  constructor(private readonly isPlan: (resource: string) => boolean) {}
+  /**
+   * `isPlan` says whether the file at a URI is a plan. `content` gives the
+   * schema once `ob` is found, or undefined if there is none.
+   */
+  constructor(
+    private readonly isPlan: (resource: string) => boolean,
+    private readonly content: () => Promise<string | undefined>,
+  ) {}
 
   /** Whether the YAML extension has a schema of ours for plans. */
   get active(): boolean {
-    return this.registered && this.content !== undefined;
+    return this.registered && this.has === true;
   }
 
   /** Whether the YAML extension is installed. */
@@ -40,20 +48,29 @@ export class PlanSchema {
   }
 
   /**
-   * Use `content` as the schema of plans from now on, or none if undefined.
-   * Returns whether the YAML extension took it.
+   * The schema is another one from now on, or there is none (`has` false).
+   * A new URI makes the YAML extension ask for the content again.
    */
-  async set(content: string | undefined): Promise<boolean> {
-    this.content = content;
-    // A new URI, so that the YAML extension asks for the content again.
+  changed(has: boolean | undefined): void {
+    this.has = has;
     this.generation++;
-    if (content !== undefined && !this.registered) {
-      this.registered = await this.register();
-    }
-    return this.active;
   }
 
-  private async register(): Promise<boolean> {
+  /**
+   * Tell the YAML extension, once, that plans have a schema of ours. It asks
+   * for the content when it first checks a plan, and waits for `ob` then: a
+   * plan that is open before `ob` is found is checked against the schema
+   * too. Returns whether the YAML extension took it.
+   */
+  register(): Promise<boolean> {
+    this.registering ??= this.contribute().then((taken) => {
+      this.registered = taken;
+      return taken;
+    });
+    return this.registering;
+  }
+
+  private async contribute(): Promise<boolean> {
     const extension = vscode.extensions.getExtension(YAML_EXTENSION);
     if (extension === undefined) {
       return false;
@@ -65,10 +82,14 @@ export class PlanSchema {
     return api.registerContributor(
       SCHEME,
       (resource) =>
-        this.content !== undefined && this.isPlan(resource)
+        this.has !== false && this.isPlan(resource)
           ? `${SCHEME}://schema/plan-${this.generation}.json`
           : undefined,
-      (uri) => (uri.startsWith(`${SCHEME}://`) ? this.content : undefined),
+      (uri) =>
+        uri.startsWith(`${SCHEME}://`)
+          ? // No schema after all: one that allows everything.
+            this.content().then((content) => content ?? "{}")
+          : undefined,
       "OmniBenchmark plan",
     );
   }

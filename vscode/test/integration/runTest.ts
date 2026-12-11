@@ -86,6 +86,23 @@ function workspace(): string {
   fs.writeFileSync(path.join(folder, "found-by-content.yaml"), PLAN);
   fs.writeFileSync(path.join(folder, "ids.yaml"), IDS);
   fs.writeFileSync(path.join(folder, "other.yaml"), "a: 1\n");
+  // Two modules: one names a script it does not have, one misspells its key.
+  for (const [name, config] of [
+    ["module", "entrypoints:\n  default: run.py\n  pca: gone.py\n"],
+    ["typo", "entrypoint:\n  default: run.py\n"],
+  ]) {
+    fs.mkdirSync(path.join(folder, name));
+    fs.writeFileSync(path.join(folder, name, "run.py"), "");
+    fs.writeFileSync(path.join(folder, name, "omnibenchmark.yaml"), config);
+  }
+  // Named like the configuration of a module: a plan, and one to check as one.
+  for (const [name, text] of [
+    ["plan-by-content", PLAN],
+    ["plan-on-request", "entrypoints:\n  default: gone.py\n"],
+  ]) {
+    fs.mkdirSync(path.join(folder, name));
+    fs.writeFileSync(path.join(folder, name, "omnibenchmark.yaml"), text);
+  }
   return folder;
 }
 

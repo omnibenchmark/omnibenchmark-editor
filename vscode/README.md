@@ -14,6 +14,10 @@ plans (`benchmark.yaml`) as you type.
   `gather`, `exclude`, `over` and the labels of `requires`. Go to Definition
   jumps from an id to where it is declared, Find All References lists where
   it is named, and hover says what it is.
+- **A module's `omnibenchmark.yaml`**: diagnostics and quick fixes from
+  `ob validate module`, such as `entrypoint:` to `entrypoints:` or an
+  entrypoint whose script is not in the module, and completion and hover
+  from `ob schema --module`.
 
 The extension checks nothing itself. It runs the `ob` you have installed, so
 the editor reports what `ob validate plan` reports, for the version you use.
@@ -26,6 +30,9 @@ the editor reports what `ob validate plan` reports, for the version you use.
   work.
 - An `ob` with `ob describe plan --symbols` (not released yet), for the ids
   of the plan.
+- An `ob` with `ob validate module --stdin-filename` and
+  `ob schema --module` (not released yet), for a module's
+  `omnibenchmark.yaml`.
 - Linux or macOS, as `ob` itself. On Windows, use WSL or a remote session.
 
 ## Which `ob` is used
@@ -39,7 +46,8 @@ pixi, conda or virtual environments on its own.
   workspace may set it too, so the extension is off in a workspace you have
   not trusted.
 
-The extension looks for `ob` when you open the first plan, not before.
+The extension looks for `ob` when you open the first plan or module
+configuration, not before.
 
 The language status item of a YAML file (`{}` in the status bar) shows the
 version in use. Run **OmniBenchmark: Find ob Again and Reload the Schema**
@@ -55,6 +63,13 @@ left alone, and keeps the schema it has. To check any other `.yaml` or `.yml` fi
 run **OmniBenchmark: Validate This File as a Plan**: it is then checked like
 a plan until you close it.
 
+A file named `omnibenchmark.yaml` (not `.yml`: `ob` reads that name alone)
+is the configuration of a module, and is checked as one, unless it has the
+top-level keys of a plan or you run the command above on it. With
+`omnibenchmark.modules.enable` off, the name means nothing. Its scripts are looked for in its folder. The citation and
+license of the module are not checked in the editor: run `ob validate module`
+in a terminal for those.
+
 ## Settings
 
 | Setting                               | Default                        | What it does                                  |
@@ -62,6 +77,7 @@ a plan until you close it.
 | `omnibenchmark.obPath`                | empty                          | Path to `ob`, in place of the one on `PATH`   |
 | `omnibenchmark.plans.include`         | `["**/benchmark*.{yaml,yml}"]` | Files that are plans                          |
 | `omnibenchmark.plans.detectByContent` | `true`                         | Also find plans by their top-level keys       |
+| `omnibenchmark.modules.enable`        | `true`                         | Check a module's `omnibenchmark.yaml`         |
 | `omnibenchmark.validate.run`          | `onType`                       | `onType`, `onSave` or `off`                   |
 | `omnibenchmark.validate.ignore`       | `[]`                           | Codes to hide, such as `missing-file`         |
 | `omnibenchmark.schema.enable`         | `true`                         | Give the schema of `ob` to the YAML extension |
@@ -106,14 +122,14 @@ top of the repository.
 
 Install the package with **Extensions: Install from VSIX...**.
 
-| File               | What it holds                                       |
-| ------------------ | --------------------------------------------------- |
-| `src/ob.ts`        | finding and running `ob`                            |
-| `src/findings.ts`  | the JSON of `ob validate plan`                      |
-| `src/positions.ts` | lines and columns of `ob` to offsets in the editor  |
-| `src/symbols.ts`   | the ids of `ob describe plan --symbols`             |
-| `src/schema.ts`    | the schema of `ob` for the YAML extension           |
-| `src/ids.ts`       | completion, definition, references and hover of ids |
-| `src/extension.ts` | the editor: when to check, diagnostics, quick fixes |
+| File               | What it holds                                        |
+| ------------------ | ---------------------------------------------------- |
+| `src/ob.ts`        | finding and running `ob`                             |
+| `src/findings.ts`  | the JSON of `ob validate plan` and `validate module` |
+| `src/positions.ts` | lines and columns of `ob` to offsets in the editor   |
+| `src/symbols.ts`   | the ids of `ob describe plan --symbols`              |
+| `src/schema.ts`    | the schema of `ob` for the YAML extension            |
+| `src/ids.ts`       | completion, definition, references and hover of ids  |
+| `src/extension.ts` | the editor: when to check, diagnostics, quick fixes  |
 
 Only the last three import `vscode`.

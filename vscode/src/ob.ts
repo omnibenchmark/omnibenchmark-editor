@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-import { Finding, parseReport } from "./findings";
+import { Finding, Kind, parseReport } from "./findings";
 import { PlanSymbols, parseSymbols } from "./symbols";
 
 /** The first release with `ob validate plan --format json`. */
@@ -23,6 +23,10 @@ export interface Ob {
   schema: boolean;
   /** `ob describe plan --symbols` is there. */
   symbols: boolean;
+  /** `ob validate module --format json --stdin-filename` is there. */
+  module: boolean;
+  /** `ob schema --module` is there. */
+  moduleSchema: boolean;
 }
 
 export interface RunResult {
@@ -142,11 +146,12 @@ export function run(
 
 /** What the `ob` at `obPath` is and can do. */
 export async function probe(obPath: string): Promise<Ob> {
-  const [version, validate, schema, describe] = await Promise.all([
+  const [version, validate, schema, describe, module] = await Promise.all([
     run(obPath, ["--version"], { timeout: PROBE_TIMEOUT }),
     run(obPath, ["validate", "plan", "--help"], { timeout: PROBE_TIMEOUT }),
     run(obPath, ["schema", "--help"], { timeout: PROBE_TIMEOUT }),
     run(obPath, ["describe", "plan", "--help"], { timeout: PROBE_TIMEOUT }),
+    run(obPath, ["validate", "module", "--help"], { timeout: PROBE_TIMEOUT }),
   ]);
   if (version.code !== 0) {
     throw new Error(version.stderr.trim() || `${obPath} --version failed`);
@@ -158,20 +163,25 @@ export async function probe(obPath: string): Promise<Ob> {
     json: validate.code === 0 && validate.stdout.includes("--stdin-filename"),
     schema: schema.code === 0,
     symbols: describe.code === 0 && describe.stdout.includes("--symbols"),
+    module: module.code === 0 && module.stdout.includes("--stdin-filename"),
+    moduleSchema: schema.code === 0 && schema.stdout.includes("--module"),
   };
 }
 
 /**
  * The findings of `ob` for `text`, checked as if saved at `file`: relative
- * files resolve against its folder, and `file` need not exist.
+ * files resolve against its folder, and `file` need not exist. `kind` says
+ * what the text is: a plan, or the `omnibenchmark.yaml` of a module, whose
+ * scripts `ob` then looks for beside `file`.
  */
 export async function validate(
   obPath: string,
   text: string,
   file: string,
   signal?: AbortSignal,
+  kind: Kind = "plan",
 ): Promise<Finding[]> {
-  const args = ["validate", "plan", "--format", "json", "--stdin-filename", file];
+  const args = ["validate", kind, "--format", "json", "--stdin-filename", file];
   // ob resolves relative files against `file` itself. The folder is only
   // where it runs, and a folder that is gone would fail the start of ob.
   const folder = path.dirname(file);
@@ -187,9 +197,13 @@ export async function validate(
   return parseReport(result.stdout);
 }
 
-/** The JSON schema of the plan, as the `ob` at `obPath` reads plans. */
-export async function schema(obPath: string): Promise<string> {
-  const result = await run(obPath, ["schema"], { timeout: PROBE_TIMEOUT });
+/**
+ * The JSON schema of the plan, or of a module's `omnibenchmark.yaml`, as the
+ * `ob` at `obPath` reads them.
+ */
+export async function schema(obPath: string, kind: Kind = "plan"): Promise<string> {
+  const args = kind === "module" ? ["schema", "--module"] : ["schema"];
+  const result = await run(obPath, args, { timeout: PROBE_TIMEOUT });
   if (result.code !== 0) {
     throw new Error(result.stderr.trim() || `ob schema exited with ${result.code}`);
   }

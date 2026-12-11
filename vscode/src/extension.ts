@@ -11,6 +11,7 @@ import * as vscode from "vscode";
 import {
   Finding,
   SCHEMA_DUPLICATES,
+  looksLikeSomethingElse,
   looksLikePlan,
   withDistinctFixes,
 } from "./findings";
@@ -83,13 +84,12 @@ function isPlan(document: vscode.TextDocument): boolean {
   }
   const config = settings(document.uri);
   const patterns = config.get<string[]>("plans.include", []);
+  const text = document.getText();
   if (patterns.some((pattern) => vscode.languages.match({ pattern }, document))) {
-    return true;
+    // The name says plan, unless the content says something else.
+    return !looksLikeSomethingElse(text);
   }
-  return (
-    config.get<boolean>("plans.detectByContent", true) &&
-    looksLikePlan(document.getText())
-  );
+  return config.get<boolean>("plans.detectByContent", true) && looksLikePlan(text);
 }
 
 /** Whether the file at `resource` is a plan: the YAML extension asks. */

@@ -3,10 +3,14 @@
  * completes keys and values and shows the description of a field on hover.
  *
  * The schema is not packaged with this extension: it is what `ob schema`
- * prints, so it describes the plan as the user's own `ob` reads it.
+ * prints, so it describes the plan as the user's own `ob` reads it. The
+ * `omnibenchmark.yaml` of a module has a schema of its own, from
+ * `ob schema --module`.
  */
 
 import * as vscode from "vscode";
+
+import { Kind } from "./findings";
 
 const YAML_EXTENSION = "redhat.vscode-yaml";
 const SCHEME = "omnibenchmark";
@@ -29,15 +33,16 @@ export class PlanSchema {
   private has: boolean | undefined;
 
   /**
-   * `isPlan` says whether the file at a URI is a plan. `content` gives the
-   * schema once `ob` is found, or undefined if there is none.
+   * `kindOf` says what the file at a URI is: a plan, a module's
+   * configuration, or neither. `content` gives the schema of a kind once
+   * `ob` is found, or undefined if there is none.
    */
   constructor(
-    private readonly isPlan: (resource: string) => boolean,
-    private readonly content: () => Promise<string | undefined>,
+    private readonly kindOf: (resource: string) => Kind | undefined,
+    private readonly content: (kind: Kind) => Promise<string | undefined>,
   ) {}
 
-  /** Whether the YAML extension has a schema of ours for plans. */
+  /** Whether the YAML extension has a schema of ours. */
   get active(): boolean {
     return this.registered && this.has === true;
   }
@@ -81,16 +86,20 @@ export class PlanSchema {
     }
     return api.registerContributor(
       SCHEME,
-      (resource) =>
-        this.has !== false && this.isPlan(resource)
-          ? `${SCHEME}://schema/plan-${this.generation}.json`
-          : undefined,
+      (resource) => {
+        const kind = this.has !== false ? this.kindOf(resource) : undefined;
+        return kind === undefined
+          ? undefined
+          : `${SCHEME}://schema/${kind}-${this.generation}.json`;
+      },
       (uri) =>
         uri.startsWith(`${SCHEME}://`)
           ? // No schema after all: one that allows everything.
-            this.content().then((content) => content ?? "{}")
+            this.content(uri.includes("/module-") ? "module" : "plan").then(
+              (content) => content ?? "{}",
+            )
           : undefined,
-      "OmniBenchmark plan",
+      "OmniBenchmark",
     );
   }
 }

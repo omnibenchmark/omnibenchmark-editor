@@ -1,17 +1,22 @@
 /**
- * Check OmniBenchmark plans in the editor.
+ * Check OmniBenchmark plans in the editor, and the `omnibenchmark.yaml` of a
+ * module.
  *
  * The extension checks nothing itself. It runs the user's `ob` on the text of
  * the plan and shows what `ob validate plan` reports, with its fixes, it
  * hands the output of `ob schema` to the YAML extension, and it completes and
- * follows the ids that `ob describe plan --symbols` lists.
+ * follows the ids that `ob describe plan --symbols` lists. For a module's
+ * `omnibenchmark.yaml` it does the same with `ob validate module` and
+ * `ob schema --module`.
  */
 
 import * as vscode from "vscode";
 
 import {
   Finding,
+  Kind,
   SCHEMA_DUPLICATES,
+  isModuleConfig,
   looksLikePlan,
   withDistinctFixes,
 } from "./findings";
@@ -55,8 +60,8 @@ const told = new Set<string>();
 let loading: Promise<void> | undefined;
 /** How many searches for `ob` have started: the last one counts. */
 let searches = 0;
-/** What `ob schema` printed, if the `ob` in use has it. */
-let schemaText: string | undefined;
+/** What `ob schema` printed for each kind of file, if the `ob` in use has it. */
+const schemaTexts: { [kind in Kind]?: string } = {};
 
 /** `ob validate plan` takes a plan by a name that ends so. */
 const PLAN_NAME = /\.ya?ml$/i;
@@ -73,34 +78,46 @@ function settings(scope?: vscode.Uri): vscode.WorkspaceConfiguration {
   return vscode.workspace.getConfiguration("omnibenchmark", scope);
 }
 
-function isPlan(document: vscode.TextDocument): boolean {
+/**
+ * What `ob` checks `document` as: a plan, the configuration of a module, or
+ * nothing. A module's configuration goes by its name, `omnibenchmark.yaml`,
+ * unless the user asked to check that file as a plan.
+ */
+function kindOf(document: vscode.TextDocument): Kind | undefined {
   if (
     document.languageId !== "yaml" ||
     document.uri.scheme !== "file" ||
     !PLAN_NAME.test(document.uri.fsPath)
   ) {
-    return false;
+    return undefined;
   }
   if (forced.has(document.uri.toString())) {
-    return true;
+    return "plan";
   }
   const config = settings(document.uri);
+  if (isModuleConfig(document.uri.fsPath)) {
+    return config.get<boolean>("modules.enable", true) ? "module" : undefined;
+  }
   const patterns = config.get<string[]>("plans.include", []);
   if (patterns.some((pattern) => vscode.languages.match({ pattern }, document))) {
-    return true;
+    return "plan";
   }
-  return (
-    config.get<boolean>("plans.detectByContent", true) &&
+  return config.get<boolean>("plans.detectByContent", true) &&
     looksLikePlan(document.getText())
-  );
+    ? "plan"
+    : undefined;
 }
 
-/** Whether the file at `resource` is a plan: the YAML extension asks. */
-function isPlanUri(resource: string): boolean {
+function isPlan(document: vscode.TextDocument): boolean {
+  return kindOf(document) === "plan";
+}
+
+/** What the file at `resource` is: the YAML extension asks. */
+function kindOfUri(resource: string): Kind | undefined {
   const document = vscode.workspace.textDocuments.find(
     (open) => open.uri.toString() === resource,
   );
-  return document !== undefined && isPlan(document);
+  return document === undefined ? undefined : kindOf(document);
 }
 
 function tellOnce(key: string, message: string, ...actions: string[]): void {
@@ -127,7 +144,8 @@ async function loadOb(): Promise<void> {
   const mine = ++searches;
   tool = undefined;
   ids.clear();
-  schemaText = undefined;
+  delete schemaTexts.plan;
+  delete schemaTexts.module;
   // What an ob that is gone or replaced once found is not shown any longer.
   diagnostics.clear();
   fixes.clear();
@@ -189,6 +207,12 @@ async function loadOb(): Promise<void> {
         "or later.",
     );
   }
+  if (!tool.module) {
+    log.info(
+      `ob ${tool.version} has no 'ob validate module --stdin-filename': a ` +
+        "module's omnibenchmark.yaml is not checked.",
+    );
+  }
   if (!tool.symbols) {
     log.info(
       `ob ${tool.version} has no 'ob describe plan --symbols': no completion ` +
@@ -203,9 +227,10 @@ function schemaWanted(): boolean {
   return settings().get<boolean>("schema.enable", true) && PlanSchema.available;
 }
 
-/** Ask the `ob` in use for its schema, for the search `mine`. */
+/** Ask the `ob` in use for its schemas, for the search `mine`. */
 async function loadSchema(mine: number): Promise<void> {
-  schemaText = undefined;
+  delete schemaTexts.plan;
+  delete schemaTexts.module;
   if (tool === undefined || !schemaWanted()) {
     schema.changed(false);
     return;
@@ -215,18 +240,27 @@ async function loadSchema(mine: number): Promise<void> {
     schema.changed(false);
     return;
   }
-  let text: string | undefined;
-  try {
-    text = await ob.schema(tool.path);
-  } catch (error) {
-    log.error(`ob schema failed: ${reason(error)}`);
-  }
+  const found = tool;
+  const kinds: Kind[] = found.moduleSchema ? ["plan", "module"] : ["plan"];
+  const texts = await Promise.all(
+    kinds.map(async (kind) => {
+      try {
+        return await ob.schema(found.path, kind);
+      } catch (error) {
+        log.error(`ob schema failed for the ${kind}: ${reason(error)}`);
+        return undefined;
+      }
+    }),
+  );
   if (mine !== searches) {
     return;
   }
-  schemaText = text;
-  schema.changed(text !== undefined);
-  if (text !== undefined) {
+  kinds.forEach((kind, index) => {
+    schemaTexts[kind] = texts[index];
+  });
+  const any = texts.some((text) => text !== undefined);
+  schema.changed(any);
+  if (any) {
     const taken = await schema.register();
     log.info(
       taken
@@ -260,16 +294,17 @@ function reload(again = true): Promise<void> {
  * Whether the YAML extension checks `document` against the schema of `ob`:
  * not if the plan names another schema, nor if its validation is off.
  */
-function schemaChecks(document: vscode.TextDocument): boolean {
+function schemaChecks(document: vscode.TextDocument, kind: Kind): boolean {
   return (
     schema.active &&
+    schemaTexts[kind] !== undefined &&
     vscode.workspace.getConfiguration("yaml", document).get("validate", true) &&
     !OWN_SCHEMA.test(document.getText())
   );
 }
 
-/** Show `findings` on `document` and keep their fixes. */
-function show(document: vscode.TextDocument, findings: Finding[]): void {
+/** Show `findings` on `document`, checked as a `kind`, and keep their fixes. */
+function show(document: vscode.TextDocument, findings: Finding[], kind: Kind): void {
   const lines = new Lines(document.getText());
   const range = (obRange: Finding["range"]): vscode.Range => {
     const { start, end } = lines.offsets(obRange);
@@ -278,7 +313,7 @@ function show(document: vscode.TextDocument, findings: Finding[]): void {
   const ignored = new Set(settings(document.uri).get<string[]>("validate.ignore", []));
   const shown = new Map<Finding, vscode.Diagnostic>();
   const kept = findings.filter((finding) => !ignored.has(finding.code));
-  const bySchema = schemaChecks(document);
+  const bySchema = schemaChecks(document, kind);
 
   for (const finding of kept) {
     // The schema reports these too. Their fixes stay, below.
@@ -336,12 +371,13 @@ function clear(uri: vscode.Uri): void {
 /** Check `document` now, dropping a check of it that is still running. */
 async function check(document: vscode.TextDocument): Promise<void> {
   await ready();
-  // Closed, or no plan any longer, while ob was looked for.
-  if (document.isClosed || !isPlan(document)) {
+  // Closed, or nothing ob checks any longer, while ob was looked for.
+  const kind = document.isClosed ? undefined : kindOf(document);
+  if (kind === undefined) {
     return;
   }
   const key = document.uri.toString();
-  if (tool === undefined || !tool.json) {
+  if (tool === undefined || !(kind === "module" ? tool.module : tool.json)) {
     diagnostics.delete(document.uri);
     fixes.delete(key);
     return;
@@ -358,13 +394,14 @@ async function check(document: vscode.TextDocument): Promise<void> {
       document.getText(),
       document.uri.fsPath,
       abort.signal,
+      kind,
     );
     if (abort.signal.aborted) {
       return;
     }
     told.delete(CHECK_FAILED);
     if (document.version === version) {
-      show(document, findings);
+      show(document, findings, kind);
     } else if (when(document) !== "onType") {
       // The text changed while ob ran, and no check of the new text follows:
       // what is shown is of a text that is gone.
@@ -382,7 +419,7 @@ async function check(document: vscode.TextDocument): Promise<void> {
     // from one check to the next.
     tellOnce(
       CHECK_FAILED,
-      `OmniBenchmark: ob validate plan failed for ${document.uri.fsPath}: ` +
+      `OmniBenchmark: ob validate ${kind} failed for ${document.uri.fsPath}: ` +
         reason(error),
       "Show Log",
     );
@@ -405,7 +442,7 @@ function when(document: vscode.TextDocument): string {
 
 function checkAllOpen(): void {
   for (const document of vscode.workspace.textDocuments) {
-    if (!isPlan(document)) {
+    if (kindOf(document) === undefined) {
       clear(document.uri);
       continue;
     }
@@ -452,10 +489,10 @@ export function activate(context: vscode.ExtensionContext): void {
   status.name = "OmniBenchmark";
   status.command = { command: "omnibenchmark.showLog", title: "Show Log" };
   schema = new PlanSchema(
-    (resource) => schemaWanted() && isPlanUri(resource),
-    async () => {
+    (resource) => (schemaWanted() ? kindOfUri(resource) : undefined),
+    async (kind) => {
       await ready();
-      return schemaText;
+      return schemaTexts[kind];
     },
   );
   if (schemaWanted()) {
@@ -483,7 +520,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.languages.registerHoverProvider(plans, ids),
     vscode.languages.registerReferenceProvider(plans, ids),
     vscode.workspace.onDidOpenTextDocument((document) => {
-      if (!isPlan(document)) {
+      if (kindOf(document) === undefined) {
         return;
       }
       void ready();
@@ -498,7 +535,7 @@ export function activate(context: vscode.ExtensionContext): void {
       }
       // A fix is for the text ob read, not for the text after this change.
       fixes.delete(document.uri.toString());
-      if (!isPlan(document)) {
+      if (kindOf(document) === undefined) {
         clear(document.uri);
         return;
       }
@@ -508,7 +545,7 @@ export function activate(context: vscode.ExtensionContext): void {
       }
     }),
     vscode.workspace.onDidSaveTextDocument((document) => {
-      if (isPlan(document) && when(document) !== "off") {
+      if (kindOf(document) !== undefined && when(document) !== "off") {
         schedule(document, 0);
       }
     }),
@@ -548,7 +585,10 @@ export function activate(context: vscode.ExtensionContext): void {
         );
         return;
       }
-      forced.add(document.uri.toString());
+      // A module's configuration is checked as what it is.
+      if (kindOf(document) !== "module") {
+        forced.add(document.uri.toString());
+      }
       // A search that found no ob may find one now.
       const before = loading;
       await ready();
@@ -565,8 +605,9 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   status.text = "ob";
-  status.detail = "looked for when a plan is opened";
-  // Any YAML file starts the extension: only a plan makes it look for ob.
+  status.detail = "looked for when a plan or an omnibenchmark.yaml is opened";
+  // Any YAML file starts the extension: only a plan, or the configuration of
+  // a module, makes it look for ob.
   checkAllOpen();
 }
 

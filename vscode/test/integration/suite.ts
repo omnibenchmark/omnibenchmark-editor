@@ -131,6 +131,74 @@ async function saysWhenObIsNotThere(): Promise<void> {
 }
 
 /** Whether the ob of the workspace lists the ids of a plan. */
+/** Whether the `ob` in use checks a module's `omnibenchmark.yaml`. */
+async function checksModules(): Promise<boolean> {
+  const obPath = vscode.workspace
+    .getConfiguration("omnibenchmark")
+    .get<string>("obPath");
+  const tool = await ob.probe(obPath!);
+  return tool.module && tool.moduleSchema;
+}
+
+async function checksTheConfigurationOfAModule(): Promise<void> {
+  const document = await open(path.join("module", "omnibenchmark.yaml"));
+  const found = await diagnosticsOf(document);
+  // The file alone: nothing about the citation or license of its folder.
+  assert.deepEqual(codes(found), ["missing-file"]);
+  assert.equal(document.getText(found[0].range), "gone.py");
+  assert.equal(found[0].severity, vscode.DiagnosticSeverity.Error);
+
+  // Without the YAML extension, ob's finding for the misspelled key shows.
+  const typo = await open(path.join("typo", "omnibenchmark.yaml"));
+  const [key] = await diagnosticsOf(typo);
+  assert.equal(key.code, "missing-field");
+  const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
+    "vscode.executeCodeActionProvider",
+    typo.uri,
+    key.range,
+    vscode.CodeActionKind.QuickFix.value,
+  );
+  const fix = actions.find((action) => action.title === "Change to 'entrypoints'");
+  assert.ok(fix?.edit, `fix in ${actions.map((action) => action.title)}`);
+  assert.ok(await vscode.workspace.applyEdit(fix.edit));
+  assert.equal(typo.lineAt(0).text, "entrypoints:");
+  await until("no finding once the key is right", () =>
+    ours(typo.uri).length === 0 ? true : undefined,
+  );
+  await vscode.commands.executeCommand("workbench.action.files.revert");
+}
+
+async function givesAModuleItsOwnSchema(): Promise<void> {
+  const typo = await open(path.join("typo", "omnibenchmark.yaml"));
+  // Only the schema of a module asks for `entrypoints`; a plan's would ask
+  // for `id`, `stages` and more.
+  const found = await until("a diagnostic of the module's schema", () => {
+    const diagnostics = vscode.languages
+      .getDiagnostics(typo.uri)
+      .filter((d) => d.source !== "ob");
+    return diagnostics.length > 0 ? diagnostics : undefined;
+  });
+  assert.equal(found.length, 1, found.map((d) => d.message).join("; "));
+  assert.match(found[0].message, /entrypoints/);
+  // The missing key is the schema's to report, but only ob knows the fix.
+  await vscode.commands.executeCommand("omnibenchmark.validate");
+  await until("ob's finding to leave it to the schema", () =>
+    ours(typo.uri).length === 0 ? true : undefined,
+  );
+  const actions = await until("the fix of ob", async () => {
+    const offered = await vscode.commands.executeCommand<vscode.CodeAction[]>(
+      "vscode.executeCodeActionProvider",
+      typo.uri,
+      new vscode.Range(0, 2, 0, 2),
+      vscode.CodeActionKind.QuickFix.value,
+    );
+    return offered.some((action) => action.title === "Change to 'entrypoints'")
+      ? offered
+      : undefined;
+  });
+  assert.ok(actions.length > 0);
+}
+
 async function listsIds(): Promise<boolean> {
   const obPath = vscode.workspace
     .getConfiguration("omnibenchmark")
@@ -329,6 +397,17 @@ export async function run(): Promise<void> {
   for (const test of tests) {
     await test();
     console.log(`ok - ${test.name}`);
+  }
+  // An ob before `validate module --stdin-filename` leaves the file alone.
+  const modules = await checksModules();
+  const ofModules = process.env.OB_TEST_WITH_YAML
+    ? [givesAModuleItsOwnSchema]
+    : [checksTheConfigurationOfAModule];
+  for (const test of ofModules) {
+    if (modules) {
+      await test();
+    }
+    console.log(`${modules ? "ok" : "skipped"} - ${test.name}`);
   }
   if (process.env.OB_TEST_WITH_YAML) {
     return;

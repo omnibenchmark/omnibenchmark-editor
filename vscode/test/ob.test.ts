@@ -72,6 +72,8 @@ test("probe reads the version and what ob can do", async () => {
     json: false,
     schema: false,
     symbols: false,
+    module: false,
+    moduleSchema: false,
   });
   const broken = executable(path.join(tmp(), "ob"), "#!/bin/sh\necho no >&2; exit 3\n");
   await assert.rejects(ob.probe(broken), /no/);
@@ -146,6 +148,40 @@ test("a real ob: the schema is JSON", async () => {
   assert.ok(tool.schema, "ob schema");
   const document = JSON.parse(await ob.schema(tool.path));
   assert.equal(document.title, "OmniBenchmark plan");
+});
+
+test("a real ob: a module's omnibenchmark.yaml is checked beside its scripts", async (t) => {
+  const tool = await ob.probe(real!);
+  if (!tool.module || !tool.moduleSchema) {
+    t.skip("this ob has no 'ob validate module --stdin-filename'");
+    return;
+  }
+  const folder = tmp();
+  fs.writeFileSync(path.join(folder, "run.py"), "");
+  const file = path.join(folder, "omnibenchmark.yaml");
+  const check = (text: string) =>
+    ob.validate(tool.path, text, file, undefined, "module");
+
+  assert.deepEqual(await check("entrypoints:\n  default: run.py\n"), []);
+
+  // The buffer alone: nothing about the citation or license of the folder.
+  const [missing] = await check("entrypoints:\n  default: gone.py\n");
+  assert.equal(missing.code, "missing-file");
+  assert.equal(missing.file, file);
+  assert.equal(missing.range!.line, 2);
+
+  const text = "entrypoint:\n  default: run.py\n";
+  const [typo] = await check(text);
+  assert.equal(typo.severity, "error");
+  const fix = new Lines(text).offsets(typo.fix!.range);
+  assert.deepEqual(
+    [text.slice(fix.start, fix.end), typo.fix!.text],
+    ["entrypoint", "entrypoints"],
+  );
+
+  const document = JSON.parse(await ob.schema(tool.path, "module"));
+  assert.equal(document.title, "OmniBenchmark module");
+  assert.deepEqual(document.required, ["entrypoints"]);
 });
 
 test("an ob that hangs is stopped, also behind a script that starts it", async () => {

@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   Finding,
+  isModuleConfig,
   looksLikePlan,
   parseReport,
   withDistinctFixes,
@@ -54,4 +55,12 @@ test("a plan has stages and a software backend at the top level", () => {
   assert.ok(!looksLikePlan("stages:\n  - id: a\n"));
   assert.ok(!looksLikePlan("pipeline:\n  stages: []\n  software_backend: host\n"));
   assert.ok(!looksLikePlan(""));
+});
+
+test("a module's configuration goes by its name", () => {
+  assert.ok(isModuleConfig("/repo/module/omnibenchmark.yaml"));
+  assert.ok(isModuleConfig("omnibenchmark.yaml"));
+  assert.ok(!isModuleConfig("/repo/omnibenchmark.yml"));
+  assert.ok(!isModuleConfig("/repo/my-omnibenchmark.yaml"));
+  assert.ok(!isModuleConfig("/repo/omnibenchmark.yaml/benchmark.yaml"));
 });

@@ -1,4 +1,7 @@
-/** What `ob validate plan --format json` reports. */
+/**
+ * What `ob validate plan --format json` reports, and `ob validate module`
+ * in the same form.
+ */
 
 import { ObRange } from "./positions";
 
@@ -86,6 +89,17 @@ export function withDistinctFixes(findings: Finding[]): Finding[] {
     }
   }
   return kept;
+}
+
+/** What `ob` checks: a benchmark plan, or the `omnibenchmark.yaml` of a module. */
+export type Kind = "plan" | "module";
+
+/** The name of the file in which a module names its entrypoints. */
+export const MODULE_CONFIG = "omnibenchmark.yaml";
+
+/** Whether `file` is the configuration of a module: it goes by its name. */
+export function isModuleConfig(file: string): boolean {
+  return file.split(/[\\/]/).pop() === MODULE_CONFIG;
 }
 
 /** Whether the text has the top-level keys that every plan has. */

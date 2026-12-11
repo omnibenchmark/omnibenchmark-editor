@@ -85,6 +85,12 @@
           "scope": "resource",
           "markdownDescription": "Also treat a YAML file as a plan when it has the top-level keys `stages:` and `software_backend:`."
         },
+        "omnibenchmark.modules.enable": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "markdownDescription": "Check a file named `omnibenchmark.yaml`, the configuration of a module, with `ob validate module`, and give it the schema of `ob schema --module`."
+        },
         "omnibenchmark.validate.run": {
           "type": "string",
           "enum": [

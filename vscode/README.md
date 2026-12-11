@@ -9,6 +9,11 @@ plans (`benchmark.yaml`) as you type.
 - **Quick fixes** where `ob` knows one, such as `inptus:` to `inputs:`.
 - **Completion and hover** from the schema of `ob`, through the
   [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml).
+- **The ids of your plan**: after `inputs:` the outputs it declares are
+  offered, after `software_environment:` its environments, and likewise for
+  `gather`, `exclude`, `over` and the labels of `requires`. Go to Definition
+  jumps from an id to where it is declared, Find All References lists where
+  it is named, and hover says what it is.
 
 The extension checks nothing itself. It runs the `ob` you have installed, so
 the editor reports what `ob validate plan` reports, for the version you use.
@@ -19,6 +24,8 @@ the editor reports what `ob validate plan` reports, for the version you use.
 - An `ob` with `ob schema` (the first release after 0.8.2) and the YAML
   extension, for completion and hover. Without them the diagnostics still
   work.
+- An `ob` with `ob describe plan --symbols` (not released yet), for the ids
+  of the plan.
 - Linux or macOS, as `ob` itself. On Windows, use WSL or a remote session.
 
 ## Which `ob` is used
@@ -69,6 +76,11 @@ a plan until you close it.
   `id: yes`, a tab after a key.
 - A field that the `api_version` of the plan does not have is reported by
   both, so it may show twice.
+- `ob` lists the ids of a plan only while it is valid YAML, and it is asked
+  a moment after you stop typing. Until it answers, and while a line is half
+  typed, completion offers the ids of the last text `ob` could read.
+- The ids are listed whatever `omnibenchmark.validate.run` says: that
+  setting is for the diagnostics.
 - A plan with a `# yaml-language-server: $schema=...` line keeps the schema
   that line names.
 
@@ -99,7 +111,9 @@ Install the package with **Extensions: Install from VSIX...**.
 | `src/ob.ts`        | finding and running `ob`                            |
 | `src/findings.ts`  | the JSON of `ob validate plan`                      |
 | `src/positions.ts` | lines and columns of `ob` to offsets in the editor  |
+| `src/symbols.ts`   | the ids of `ob describe plan --symbols`             |
 | `src/schema.ts`    | the schema of `ob` for the YAML extension           |
+| `src/ids.ts`       | completion, definition, references and hover of ids |
 | `src/extension.ts` | the editor: when to check, diagnostics, quick fixes |
 
-Only the last two import `vscode`.
+Only the last three import `vscode`.

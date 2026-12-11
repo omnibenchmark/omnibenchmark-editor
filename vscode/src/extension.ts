@@ -2,8 +2,9 @@
  * Check OmniBenchmark plans in the editor.
  *
  * The extension checks nothing itself. It runs the user's `ob` on the text of
- * the plan and shows what `ob validate plan` reports, with its fixes, and it
- * hands the output of `ob schema` to the YAML extension.
+ * the plan and shows what `ob validate plan` reports, with its fixes, it
+ * hands the output of `ob schema` to the YAML extension, and it completes and
+ * follows the ids that `ob describe plan --symbols` lists.
  */
 
 import * as vscode from "vscode";
@@ -15,6 +16,7 @@ import {
   looksLikePlan,
   withDistinctFixes,
 } from "./findings";
+import { PlanIds } from "./ids";
 import * as ob from "./ob";
 import { Lines } from "./positions";
 import { PlanSchema } from "./schema";
@@ -41,6 +43,7 @@ let log: vscode.LogOutputChannel;
 let diagnostics: vscode.DiagnosticCollection;
 let status: vscode.LanguageStatusItem;
 let schema: PlanSchema;
+let ids: PlanIds;
 /** The `ob` in use, or undefined if none was found. */
 let tool: ob.Ob | undefined;
 /** Files the user asked to check, whatever their name and content. */
@@ -123,6 +126,7 @@ async function loadOb(): Promise<void> {
   // A search that starts later takes over: this one then changes nothing.
   const mine = ++searches;
   tool = undefined;
+  ids.clear();
   schemaText = undefined;
   // What an ob that is gone or replaced once found is not shown any longer.
   diagnostics.clear();
@@ -183,6 +187,12 @@ async function loadOb(): Promise<void> {
       `OmniBenchmark: ob ${tool.version} at ${tool.path} cannot report ` +
         `diagnostics as JSON. Upgrade to omnibenchmark ${ob.MINIMUM_VERSION} ` +
         "or later.",
+    );
+  }
+  if (!tool.symbols) {
+    log.info(
+      `ob ${tool.version} has no 'ob describe plan --symbols': no completion ` +
+        "of ids, no go to definition.",
     );
   }
   await loadSchema(mine);
@@ -304,7 +314,8 @@ function show(document: vscode.TextDocument, findings: Finding[]): void {
   );
 }
 
-function clear(uri: vscode.Uri): void {
+/** Stop checking `uri` and take away what its checks showed. */
+function stop(uri: vscode.Uri): void {
   const key = uri.toString();
   const waiting = pending.get(key);
   if (waiting?.timer) {
@@ -314,6 +325,12 @@ function clear(uri: vscode.Uri): void {
   pending.delete(key);
   fixes.delete(key);
   diagnostics.delete(uri);
+}
+
+/** Forget `uri`: it is closed, or no plan any longer. */
+function clear(uri: vscode.Uri): void {
+  stop(uri);
+  ids.clear(uri);
 }
 
 /** Check `document` now, dropping a check of it that is still running. */
@@ -388,14 +405,17 @@ function when(document: vscode.TextDocument): string {
 
 function checkAllOpen(): void {
   for (const document of vscode.workspace.textDocuments) {
-    if (isPlan(document)) {
-      // Also with the checks off: the schema comes from ob too.
-      void ready();
+    if (!isPlan(document)) {
+      clear(document.uri);
+      continue;
     }
-    if (isPlan(document) && when(document) !== "off") {
+    // Also with the checks off: the schema and the ids come from ob too.
+    void ready();
+    void ids.refresh(document);
+    if (when(document) !== "off") {
       schedule(document, 0);
     } else {
-      clear(document.uri);
+      stop(document.uri);
     }
   }
 }
@@ -441,21 +461,33 @@ export function activate(context: vscode.ExtensionContext): void {
   if (schemaWanted()) {
     void schema.register();
   }
+  ids = new PlanIds(
+    async () => {
+      await ready();
+      return tool;
+    },
+    isPlan,
+    log,
+  );
+  const plans: vscode.DocumentSelector = { language: "yaml", scheme: "file" };
 
   context.subscriptions.push(
     log,
     diagnostics,
     status,
-    vscode.languages.registerCodeActionsProvider(
-      { language: "yaml", scheme: "file" },
-      quickFixes,
-      { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] },
-    ),
+    vscode.languages.registerCodeActionsProvider(plans, quickFixes, {
+      providedCodeActionKinds: [vscode.CodeActionKind.QuickFix],
+    }),
+    vscode.languages.registerCompletionItemProvider(plans, ids, " ", "[", ","),
+    vscode.languages.registerDefinitionProvider(plans, ids),
+    vscode.languages.registerHoverProvider(plans, ids),
+    vscode.languages.registerReferenceProvider(plans, ids),
     vscode.workspace.onDidOpenTextDocument((document) => {
       if (!isPlan(document)) {
         return;
       }
       void ready();
+      void ids.refresh(document);
       if (when(document) !== "off") {
         schedule(document, 0);
       }
@@ -468,7 +500,10 @@ export function activate(context: vscode.ExtensionContext): void {
       fixes.delete(document.uri.toString());
       if (!isPlan(document)) {
         clear(document.uri);
-      } else if (when(document) === "onType") {
+        return;
+      }
+      ids.changed(document);
+      if (when(document) === "onType") {
         schedule(document, DEBOUNCE_MS);
       }
     }),
@@ -543,5 +578,6 @@ export function deactivate(): void {
     waiting.abort?.abort();
   }
   pending.clear();
+  ids.clear();
   loading = undefined;
 }

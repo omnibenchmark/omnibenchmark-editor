@@ -5,6 +5,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { Finding, parseReport } from "./findings";
+import { PlanSymbols, parseSymbols } from "./symbols";
 
 /** The first release with `ob validate plan --format json`. */
 export const MINIMUM_VERSION = "0.8.1";
@@ -20,6 +21,8 @@ export interface Ob {
   json: boolean;
   /** `ob schema` is there. */
   schema: boolean;
+  /** `ob describe plan --symbols` is there. */
+  symbols: boolean;
 }
 
 export interface RunResult {
@@ -139,10 +142,11 @@ export function run(
 
 /** What the `ob` at `obPath` is and can do. */
 export async function probe(obPath: string): Promise<Ob> {
-  const [version, validate, schema] = await Promise.all([
+  const [version, validate, schema, describe] = await Promise.all([
     run(obPath, ["--version"], { timeout: PROBE_TIMEOUT }),
     run(obPath, ["validate", "plan", "--help"], { timeout: PROBE_TIMEOUT }),
     run(obPath, ["schema", "--help"], { timeout: PROBE_TIMEOUT }),
+    run(obPath, ["describe", "plan", "--help"], { timeout: PROBE_TIMEOUT }),
   ]);
   if (version.code !== 0) {
     throw new Error(version.stderr.trim() || `${obPath} --version failed`);
@@ -153,6 +157,7 @@ export async function probe(obPath: string): Promise<Ob> {
     version: found ? found[1] : version.stdout.trim(),
     json: validate.code === 0 && validate.stdout.includes("--stdin-filename"),
     schema: schema.code === 0,
+    symbols: describe.code === 0 && describe.stdout.includes("--symbols"),
   };
 }
 
@@ -190,4 +195,35 @@ export async function schema(obPath: string): Promise<string> {
   }
   JSON.parse(result.stdout);
   return result.stdout;
+}
+
+/** `ob` ran and could not read the plan: it is not YAML just now. */
+export class NotReadable extends Error {}
+
+/**
+ * The ids that `text` declares and names, read as if saved at `file`. `ob`
+ * lists them for a plan that does not validate, but not for one that is not
+ * YAML: then this throws `NotReadable`.
+ */
+export async function symbols(
+  obPath: string,
+  text: string,
+  file: string,
+  signal?: AbortSignal,
+): Promise<PlanSymbols> {
+  const args = ["describe", "plan", "--symbols", "--json", "--stdin-filename", file];
+  const folder = path.dirname(file);
+  const result = await run(obPath, args, {
+    stdin: text,
+    cwd: fs.existsSync(folder) ? folder : undefined,
+    signal,
+  });
+  const message = result.stderr.trim() || `ob exited with ${result.code}`;
+  if (result.code === 1) {
+    throw new NotReadable(message);
+  }
+  if (result.code !== 0) {
+    throw new Error(message);
+  }
+  return parseSymbols(result.stdout);
 }

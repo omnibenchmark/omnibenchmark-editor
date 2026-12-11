@@ -71,6 +71,7 @@ test("probe reads the version and what ob can do", async () => {
     version: "0.7.0",
     json: false,
     schema: false,
+    symbols: false,
   });
   const broken = executable(path.join(tmp(), "ob"), "#!/bin/sh\necho no >&2; exit 3\n");
   await assert.rejects(ob.probe(broken), /no/);

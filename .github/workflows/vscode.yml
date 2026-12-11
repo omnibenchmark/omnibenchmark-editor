@@ -29,9 +29,10 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: vscode/package-lock.json
-      # The tests run a real ob, which needs `ob schema`. It comes from the
-      # first of these that installs: the branch of omnibenchmark#447, which
-      # is gone once merged; then main; then the latest release.
+      # The tests run a real ob, which needs `ob schema` and
+      # `ob describe plan --symbols`. Both are on main since omnibenchmark#447
+      # and #452; the latest release is tried after it, and has them from the
+      # first release after 0.8.2.
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -41,7 +42,6 @@ jobs:
         run: |
           REPO=git+https://github.com/omnibenchmark/omnibenchmark
           for source in \
-            "omnibenchmark @ $REPO@feat/plan-schema" \
             "omnibenchmark @ $REPO@main" \
             "omnibenchmark"
           do
@@ -53,6 +53,7 @@ jobs:
           done
           ob --version
           ob schema --help
+          ob describe plan --help | grep -q -- --symbols
       - run: npm ci
       - name: The extension has the version of the repository
         run: test "$(jq -r '."."' ../.release-please-manifest.json)" = "$(jq -r .version package.json)"

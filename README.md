@@ -7,7 +7,9 @@ hover docs.
 The editor does not check the plan itself. It asks the `ob` you have installed:
 
 - `ob validate plan --format json` for the diagnostics and their fixes;
-- `ob schema` for the JSON schema behind completion and hover.
+- `ob schema` for the JSON schema behind completion and hover;
+- `ob describe plan --symbols` for the ids of the plan: which outputs,
+  environments and stages there are, and where.
 
 So what the editor reports is what `ob` reports, for the version you run.
 
@@ -18,7 +20,7 @@ Early development. The plan is in
 
 | Editor | Folder | State |
 |---|---|---|
-| VS Code | [`vscode/`](vscode/README.md) | diagnostics, quick fixes, completion and hover; not published yet |
+| VS Code | [`vscode/`](vscode/README.md) | diagnostics, quick fixes, completion, hover and go to definition; not published yet |
 
 Other editors can already use the schema and the command-line output without
 this repository: see
@@ -29,6 +31,7 @@ OmniBenchmark docs.
 
 - `ob` with `ob validate plan --format json` (omnibenchmark 0.8.1 or later).
 - `ob schema` for completion and hover (the first release after 0.8.2).
+- `ob describe plan --symbols` for the ids of a plan (not released yet).
 
 ## Layout
 

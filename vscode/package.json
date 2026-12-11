@@ -1,7 +1,7 @@
 {
   "name": "omnibenchmark",
   "displayName": "OmniBenchmark",
-  "description": "Check and complete OmniBenchmark benchmark plans as you type.",
+  "description": "Check and complete OmniBenchmark benchmark plans, and check the omnibenchmark.yaml of modules, as you type.",
   "version": "0.0.1",
   "publisher": "omnibenchmark",
   "license": "Apache-2.0",
@@ -100,7 +100,7 @@
           ],
           "default": "onType",
           "scope": "resource",
-          "markdownDescription": "When to run `ob validate plan` on a plan."
+          "markdownDescription": "When to run `ob validate` on a plan or on a module's `omnibenchmark.yaml`."
         },
         "omnibenchmark.validate.ignore": {
           "type": "array",
@@ -109,7 +109,7 @@
           },
           "default": [],
           "scope": "resource",
-          "markdownDescription": "Diagnostic codes to hide, such as `missing-file` or `deprecated`. `ob validate plan --help` lists the codes."
+          "markdownDescription": "Diagnostic codes to hide, such as `missing-file` or `deprecated`. `ob validate plan --help` lists the codes. Also hides them in a module's `omnibenchmark.yaml`."
         },
         "omnibenchmark.schema.enable": {
           "type": "boolean",

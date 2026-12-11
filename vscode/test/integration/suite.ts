@@ -50,6 +50,23 @@ function codes(found: vscode.Diagnostic[]): string[] {
   return found.map((d) => String(d.code)).sort();
 }
 
+/** The name `omnibenchmark.yaml` does not keep a plan from being one. */
+async function checksAPlanNamedLikeTheConfigurationOfAModule(): Promise<void> {
+  const plan = await open(path.join("plan-by-content", "omnibenchmark.yaml"));
+  assert.deepEqual(codes(await diagnosticsOf(plan)), ALL);
+
+  const asked = await open(path.join("plan-on-request", "omnibenchmark.yaml"));
+  await vscode.commands.executeCommand("omnibenchmark.validate");
+  const found = await until("the findings of a plan", () => {
+    const diagnostics = ours(asked.uri);
+    return diagnostics.some((d) => d.code === "missing-field")
+      ? diagnostics
+      : undefined;
+  });
+  // As a module it has one finding, the script that is not there.
+  assert.ok(!codes(found).includes("missing-file"), codes(found).join());
+}
+
 async function showsFindingsWhereTheyAre(): Promise<void> {
   const document = await open("benchmark.yaml");
   const found = await diagnosticsOf(document);
@@ -181,7 +198,7 @@ async function givesAModuleItsOwnSchema(): Promise<void> {
   assert.equal(found.length, 1, found.map((d) => d.message).join("; "));
   assert.match(found[0].message, /entrypoints/);
   // The missing key is the schema's to report, but only ob knows the fix.
-  await vscode.commands.executeCommand("omnibenchmark.validate");
+  await vscode.commands.executeCommand("omnibenchmark.reload");
   await until("ob's finding to leave it to the schema", () =>
     ours(typo.uri).length === 0 ? true : undefined,
   );
@@ -391,6 +408,7 @@ export async function run(): Promise<void> {
         offersTheFixOfOb,
         findsPlansByContentAndLeavesOtherYamlAlone,
         checksAnyFileOnRequest,
+        checksAPlanNamedLikeTheConfigurationOfAModule,
         hidesTheCodesOfTheSetting,
         saysWhenObIsNotThere,
       ];

@@ -95,6 +95,14 @@ function workspace(): string {
     fs.writeFileSync(path.join(folder, name, "run.py"), "");
     fs.writeFileSync(path.join(folder, name, "omnibenchmark.yaml"), config);
   }
+  // Named like the configuration of a module: a plan, and one to check as one.
+  for (const [name, text] of [
+    ["plan-by-content", PLAN],
+    ["plan-on-request", "entrypoints:\n  default: gone.py\n"],
+  ]) {
+    fs.mkdirSync(path.join(folder, name));
+    fs.writeFileSync(path.join(folder, name, "omnibenchmark.yaml"), text);
+  }
   return folder;
 }
 

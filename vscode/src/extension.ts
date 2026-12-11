@@ -17,6 +17,7 @@ import {
   Kind,
   SCHEMA_DUPLICATES,
   isModuleConfig,
+  looksLikeSomethingElse,
   looksLikePlan,
   withDistinctFixes,
 } from "./findings";
@@ -62,6 +63,8 @@ let loading: Promise<void> | undefined;
 let searches = 0;
 /** What `ob schema` printed for each kind of file, if the `ob` in use has it. */
 const schemaTexts: { [kind in Kind]?: string } = {};
+/** Whether `schemaTexts` is all that the `ob` in use has. */
+let schemaLoaded = false;
 
 /** `ob validate plan` takes a plan by a name that ends so. */
 const PLAN_NAME = /\.ya?ml$/i;
@@ -81,7 +84,8 @@ function settings(scope?: vscode.Uri): vscode.WorkspaceConfiguration {
 /**
  * What `ob` checks `document` as: a plan, the configuration of a module, or
  * nothing. A module's configuration goes by its name, `omnibenchmark.yaml`,
- * unless the user asked to check that file as a plan.
+ * unless the user asked to check that file as a plan, or it reads like one.
+ * With `modules.enable` off, the name means nothing.
  */
 function kindOf(document: vscode.TextDocument): Kind | undefined {
   if (
@@ -95,17 +99,23 @@ function kindOf(document: vscode.TextDocument): Kind | undefined {
     return "plan";
   }
   const config = settings(document.uri);
-  if (isModuleConfig(document.uri.fsPath)) {
-    return config.get<boolean>("modules.enable", true) ? "module" : undefined;
+  const text = document.getText();
+  const byContent =
+    config.get<boolean>("plans.detectByContent", true) && looksLikePlan(text);
+  // A plan may have that name too: its content says so, as no module's does.
+  if (
+    isModuleConfig(document.uri.fsPath) &&
+    config.get<boolean>("modules.enable", true) &&
+    !byContent
+  ) {
+    return "module";
   }
   const patterns = config.get<string[]>("plans.include", []);
   if (patterns.some((pattern) => vscode.languages.match({ pattern }, document))) {
-    return "plan";
+    // The name says plan, unless the content says something else.
+    return looksLikeSomethingElse(text) ? undefined : "plan";
   }
-  return config.get<boolean>("plans.detectByContent", true) &&
-    looksLikePlan(document.getText())
-    ? "plan"
-    : undefined;
+  return byContent ? "plan" : undefined;
 }
 
 function isPlan(document: vscode.TextDocument): boolean {
@@ -146,6 +156,7 @@ async function loadOb(): Promise<void> {
   ids.clear();
   delete schemaTexts.plan;
   delete schemaTexts.module;
+  schemaLoaded = false;
   // What an ob that is gone or replaced once found is not shown any longer.
   diagnostics.clear();
   fixes.clear();
@@ -231,6 +242,7 @@ function schemaWanted(): boolean {
 async function loadSchema(mine: number): Promise<void> {
   delete schemaTexts.plan;
   delete schemaTexts.module;
+  schemaLoaded = false;
   if (tool === undefined || !schemaWanted()) {
     schema.changed(false);
     return;
@@ -258,6 +270,7 @@ async function loadSchema(mine: number): Promise<void> {
   kinds.forEach((kind, index) => {
     schemaTexts[kind] = texts[index];
   });
+  schemaLoaded = true;
   const any = texts.some((text) => text !== undefined);
   schema.changed(any);
   if (any) {
@@ -489,7 +502,14 @@ export function activate(context: vscode.ExtensionContext): void {
   status.name = "OmniBenchmark";
   status.command = { command: "omnibenchmark.showLog", title: "Show Log" };
   schema = new PlanSchema(
-    (resource) => (schemaWanted() ? kindOfUri(resource) : undefined),
+    (resource) => {
+      const kind = schemaWanted() ? kindOfUri(resource) : undefined;
+      // An ob without the schema of that kind: the file keeps the schema it
+      // has elsewhere. While ob is being asked, the answer is still to come.
+      return kind !== undefined && schemaLoaded && schemaTexts[kind] === undefined
+        ? undefined
+        : kind;
+    },
     async (kind) => {
       await ready();
       return schemaTexts[kind];
@@ -585,9 +605,11 @@ export function activate(context: vscode.ExtensionContext): void {
         );
         return;
       }
-      // A module's configuration is checked as what it is.
-      if (kindOf(document) !== "module") {
-        forced.add(document.uri.toString());
+      const was = kindOf(document);
+      forced.add(document.uri.toString());
+      if (was === "module") {
+        // What it had as a module is not for a plan.
+        stop(document.uri);
       }
       // A search that found no ob may find one now.
       const before = loading;

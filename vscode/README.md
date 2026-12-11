@@ -46,7 +46,8 @@ pixi, conda or virtual environments on its own.
   workspace may set it too, so the extension is off in a workspace you have
   not trusted.
 
-The extension looks for `ob` when you open the first plan, not before.
+The extension looks for `ob` when you open the first plan or module
+configuration, not before.
 
 The language status item of a YAML file (`{}` in the status bar) shows the
 version in use. Run **OmniBenchmark: Find ob Again and Reload the Schema**
@@ -56,12 +57,16 @@ after you install or upgrade `ob`.
 
 A YAML file is a plan if its name matches `omnibenchmark.plans.include`
 (default `**/benchmark*.{yaml,yml}`), or if it has the top-level keys
-`stages:` and `software_backend:`. To check any other `.yaml` or `.yml` file,
+`stages:` and `software_backend:`. A file with such a name and none of the
+top-level keys a plan must have, like a GitHub workflow `benchmark.yml`, is
+left alone, and keeps the schema it has. To check any other `.yaml` or `.yml` file,
 run **OmniBenchmark: Validate This File as a Plan**: it is then checked like
 a plan until you close it.
 
-A file named `omnibenchmark.yaml` is the configuration of a module, and is
-checked as one. Its scripts are looked for in its folder. The citation and
+A file named `omnibenchmark.yaml` (not `.yml`: `ob` reads that name alone)
+is the configuration of a module, and is checked as one, unless it has the
+top-level keys of a plan or you run the command above on it. With
+`omnibenchmark.modules.enable` off, the name means nothing. Its scripts are looked for in its folder. The citation and
 license of the module are not checked in the editor: run `ob validate module`
 in a terminal for those.
 
@@ -79,9 +84,12 @@ in a terminal for those.
 
 ## Good to know
 
-- With the schema in use, the YAML extension reports syntax errors, missing
-  fields, unknown keys and wrong types. The extension hides `ob`'s findings
-  for those, so each shows once, and keeps `ob`'s quick fixes for them.
+- With the schema in use, the YAML extension reports missing fields and
+  unknown keys. The extension hides `ob`'s findings for those, so each shows
+  once, and keeps `ob`'s quick fixes for them.
+- A syntax error or a wrong type may show twice, once from each. `ob` reads
+  YAML 1.1 and the YAML extension 1.2, so some are an error for `ob` alone:
+  `id: yes`, a tab after a key.
 - A field that the `api_version` of the plan does not have is reported by
   both, so it may show twice.
 - `ob` lists the ids of a plan only while it is valid YAML, and it is asked
@@ -119,7 +127,9 @@ Install the package with **Extensions: Install from VSIX...**.
 | `src/ob.ts`        | finding and running `ob`                             |
 | `src/findings.ts`  | the JSON of `ob validate plan` and `validate module` |
 | `src/positions.ts` | lines and columns of `ob` to offsets in the editor   |
+| `src/symbols.ts`   | the ids of `ob describe plan --symbols`              |
 | `src/schema.ts`    | the schema of `ob` for the YAML extension            |
+| `src/ids.ts`       | completion, definition, references and hover of ids  |
 | `src/extension.ts` | the editor: when to check, diagnostics, quick fixes  |
 
-Only the last two import `vscode`.
+Only the last three import `vscode`.

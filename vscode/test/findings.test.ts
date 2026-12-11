@@ -5,6 +5,8 @@ import {
   Finding,
   isModuleConfig,
   looksLikePlan,
+  looksLikeSomethingElse,
+  SCHEMA_DUPLICATES,
   parseReport,
   withDistinctFixes,
 } from "../src/findings";
@@ -47,6 +49,29 @@ test("the same fix twice is kept once", () => {
     other,
   ]);
   assert.deepEqual(kept, [finding(), other]);
+});
+
+test("a file with top-level keys and none of a plan's is something else", () => {
+  const workflow = "name: Benchmark\non:\n  push:\njobs:\n  run:\n    steps: []\n";
+  assert.ok(looksLikeSomethingElse(workflow));
+  assert.ok(looksLikeSomethingElse("results:\r\n  - stages: 3\r\n"));
+  assert.ok(looksLikeSomethingElse('"runs": 3\n'));
+  // A plan that is being started is not.
+  assert.ok(!looksLikeSomethingElse(""));
+  assert.ok(!looksLikeSomethingElse("# my benchmark\n\n"));
+  assert.ok(!looksLikeSomethingElse("id: t\n"));
+  assert.ok(!looksLikeSomethingElse("name: x\nstages:\n  - id: a\n"));
+  assert.ok(!looksLikeSomethingElse("'stages' : []\n"));
+  // Not keys: a list, an indented key, a URL.
+  assert.ok(!looksLikeSomethingElse("- a: 1\n  b: 2\n"));
+  assert.ok(!looksLikeSomethingElse("see http://example.org\n"));
+});
+
+test("what only ob can know is not left to the schema", () => {
+  // ob reads YAML 1.1, the YAML extension 1.2: these differ between them.
+  assert.ok(!SCHEMA_DUPLICATES.has("yaml-syntax"));
+  assert.ok(!SCHEMA_DUPLICATES.has("invalid-type"));
+  assert.ok(SCHEMA_DUPLICATES.has("unknown-key"));
 });
 
 test("a plan has stages and a software backend at the top level", () => {

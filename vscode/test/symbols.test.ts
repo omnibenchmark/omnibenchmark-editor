@@ -275,6 +275,22 @@ test("the word at an offset is the id around it", () => {
   assert.equal(at(8), "");
 });
 
+test("the word around an offset may have any letter that ob takes in an id", () => {
+  const text = 'env: données\ninputs: [😀out, "zähler"]\nrequires: {größe: s}\n';
+  const at = (inside: string, by: number) => {
+    const { start, end } = wordAt(text, text.indexOf(inside) + by);
+    return text.slice(start, end);
+  };
+  // Before, in and after the letter that is not ASCII.
+  assert.equal(at("données", 0), "données");
+  assert.equal(at("données", 4), "données");
+  assert.equal(at("données", 5), "données");
+  assert.equal(at("données", 7), "données");
+  assert.equal(at("😀out", 4), "😀out");
+  assert.equal(at("zähler", 2), "zähler");
+  assert.equal(at("größe", 5), "größe");
+});
+
 test("what ob prints must be the version this reads", () => {
   assert.throws(() => parseSymbols("nope"), /JSON/);
   assert.throws(() => parseSymbols('{"version": 1}'), /lists/);

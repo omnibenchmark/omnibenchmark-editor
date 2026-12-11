@@ -75,12 +75,13 @@ function realOb(): string {
   return found;
 }
 
-function workspace(): string {
+/** A workspace with the plans and modules of the tests, and these settings. */
+function workspace(settings: Record<string, unknown> = {}): string {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "ob-vscode-"));
   fs.mkdirSync(path.join(folder, ".vscode"));
   fs.writeFileSync(
     path.join(folder, ".vscode", "settings.json"),
-    JSON.stringify({ "omnibenchmark.obPath": realOb() }),
+    JSON.stringify({ "omnibenchmark.obPath": realOb(), ...settings }),
   );
   fs.writeFileSync(path.join(folder, "benchmark.yaml"), PLAN);
   fs.writeFileSync(path.join(folder, "found-by-content.yaml"), PLAN);
@@ -124,18 +125,8 @@ async function main(): Promise<void> {
     extensionTestsPath: path.join(__dirname, "suite.js"),
   };
 
-  // The extension alone.
-  await runTests({
-    ...common,
-    launchArgs: [
-      workspace(),
-      userData(),
-      "--disable-extensions",
-      "--disable-workspace-trust",
-    ],
-  });
-
-  // With the YAML extension, which takes the schema. Needs the network.
+  // The extension depends on the YAML extension: without it, it does not
+  // start. Installing it needs the network.
   const [cli, ...args] = resolveCliArgsFromVSCodeExecutablePath(vscodeExecutablePath);
   const installed = spawnSync(
     cli,
@@ -145,6 +136,18 @@ async function main(): Promise<void> {
   if (installed.status !== 0) {
     throw new Error("could not install redhat.vscode-yaml");
   }
+
+  // The schema of ob off: every finding of ob shows.
+  await runTests({
+    ...common,
+    launchArgs: [
+      workspace({ "omnibenchmark.schema.enable": false }),
+      userData(),
+      "--disable-workspace-trust",
+    ],
+  });
+
+  // The schema of ob on: the YAML extension takes it.
   await runTests({
     ...common,
     extensionTestsEnv: { OB_TEST_WITH_YAML: "1" },

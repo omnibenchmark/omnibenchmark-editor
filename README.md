@@ -1,13 +1,16 @@
 # omnibenchmark-editor
 
 Editor support for [OmniBenchmark](https://github.com/omnibenchmark/omnibenchmark)
-plan files (`benchmark.yaml`): inline diagnostics, quick fixes, completion and
-hover docs.
+plan files (`benchmark.yaml`) and module configurations (`omnibenchmark.yaml`):
+inline diagnostics, quick fixes, completion, hover docs, and go to definition
+for the ids of a plan.
 
-The editor does not check the plan itself. It asks the `ob` you have installed:
+The editor does not check the files itself. It asks the `ob` you have installed:
 
-- `ob validate plan --format json` for the diagnostics and their fixes;
-- `ob schema` for the JSON schema behind completion and hover;
+- `ob validate plan --format json` for the diagnostics of a plan and their fixes;
+- `ob validate module` for those of a module's `omnibenchmark.yaml`;
+- `ob schema` and `ob schema --module` for the JSON schemas behind completion
+  and hover;
 - `ob describe plan --symbols` for the ids of the plan: which outputs,
   environments and stages there are, and where.
 
@@ -15,12 +18,9 @@ So what the editor reports is what `ob` reports, for the version you run.
 
 ## Status
 
-Early development. The plan is in
-[omnibenchmark#439](https://github.com/omnibenchmark/omnibenchmark/issues/439).
-
 | Editor | Folder | State |
 |---|---|---|
-| VS Code | [`vscode/`](vscode/README.md) | diagnostics, quick fixes, completion, hover and go to definition; not published yet |
+| VS Code | [`vscode/`](vscode/README.md) | plans and module configurations: diagnostics, quick fixes, completion, hover, go to definition and references |
 
 Other editors can already use the schema and the command-line output without
 this repository: see
@@ -29,14 +29,20 @@ OmniBenchmark docs.
 
 ## Requirements
 
-- `ob` with `ob validate plan --format json` (omnibenchmark 0.8.1 or later).
-- `ob schema` for completion and hover (the first release after 0.8.2).
-- `ob describe plan --symbols` for the ids of a plan (not released yet).
+- omnibenchmark 0.8.3 or later for everything the editor does.
+- 0.8.1 or 0.8.2 give the diagnostics of a plan alone: `ob schema`,
+  `ob describe plan --symbols` and `ob validate module` came in 0.8.3.
+- Linux or macOS, as `ob` itself. On Windows, use WSL or a remote session.
 
 ## Layout
 
 Each editor has its own folder, with its own README on how to build, test and
-install it.
+install it. CI runs the tests of each editor on Linux and macOS, against a real
+`ob`.
+
+Dependabot proposes updates monthly. It leaves alone the majors of `@types/vscode`
+and `@types/node`, which follow the lowest VS Code the extension supports, and of
+`typescript`, until `typescript-eslint` accepts the next one.
 
 ## Releases
 

@@ -8,7 +8,8 @@ plans (`benchmark.yaml`) as you type.
   other rule of the plan, at the place that breaks it.
 - **Quick fixes** where `ob` knows one, such as `inptus:` to `inputs:`.
 - **Completion and hover** from the schema of `ob`, through the
-  [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml).
+  [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml),
+  which is installed with this one.
 - **The ids of your plan**: after `inputs:` the outputs it declares are
   offered, after `software_environment:` its environments, and likewise for
   `gather`, `exclude`, `over` and the labels of `requires`. Go to Definition
@@ -20,19 +21,14 @@ plans (`benchmark.yaml`) as you type.
   from `ob schema --module`.
 
 The extension checks nothing itself. It runs the `ob` you have installed, so
-the editor reports what `ob validate plan` reports, for the version you use.
+the editor reports what `ob validate plan` and `ob validate module` report,
+for the version you use.
 
 ## Requirements
 
-- `ob` from omnibenchmark 0.8.1 or later, for the diagnostics.
-- An `ob` with `ob schema` (the first release after 0.8.2) and the YAML
-  extension, for completion and hover. Without them the diagnostics still
-  work.
-- An `ob` with `ob describe plan --symbols` (not released yet), for the ids
-  of the plan.
-- An `ob` with `ob validate module --stdin-filename` and
-  `ob schema --module` (not released yet), for a module's
-  `omnibenchmark.yaml`.
+- `ob` from omnibenchmark 0.8.3 or later. An `ob` from 0.8.1 or 0.8.2 gives
+  the diagnostics of a plan alone: `ob schema`, `ob describe plan --symbols`
+  and `ob validate module` came in 0.8.3.
 - Linux or macOS, as `ob` itself. On Windows, use WSL or a remote session.
 
 ## Which `ob` is used
@@ -109,7 +105,7 @@ The tests run a real `ob`, the one on `PATH` or the one `OB` names. It needs
 npm install
 npm run lint          # eslint and prettier
 npm test              # unit tests
-npm run test:vscode   # in a downloaded VS Code, alone and with the YAML extension
+npm run test:vscode   # in a downloaded VS Code, with the schema of ob off and on
 npm run package       # omnibenchmark-<version>.vsix, with the changelog of the repository
 ```
 

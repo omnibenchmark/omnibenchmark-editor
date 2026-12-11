@@ -20,7 +20,7 @@ So what the editor reports is what `ob` reports, for the version you run.
 
 | Editor | Folder | State |
 |---|---|---|
-| VS Code | [`vscode/`](vscode/README.md) | plans and module configurations: diagnostics, quick fixes, completion, hover, go to definition and references; not published yet |
+| VS Code | [`vscode/`](vscode/README.md) | plans and module configurations: diagnostics, quick fixes, completion, hover, go to definition and references |
 
 Other editors can already use the schema and the command-line output without
 this repository: see

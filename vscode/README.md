@@ -49,7 +49,9 @@ after you install or upgrade `ob`.
 
 A YAML file is a plan if its name matches `omnibenchmark.plans.include`
 (default `**/benchmark*.{yaml,yml}`), or if it has the top-level keys
-`stages:` and `software_backend:`. To check any other `.yaml` or `.yml` file,
+`stages:` and `software_backend:`. A file with such a name and none of the
+top-level keys a plan must have, like a GitHub workflow `benchmark.yml`, is
+left alone, and keeps the schema it has. To check any other `.yaml` or `.yml` file,
 run **OmniBenchmark: Validate This File as a Plan**: it is then checked like
 a plan until you close it.
 
@@ -66,9 +68,12 @@ a plan until you close it.
 
 ## Good to know
 
-- With the schema in use, the YAML extension reports syntax errors, missing
-  fields, unknown keys and wrong types. The extension hides `ob`'s findings
-  for those, so each shows once, and keeps `ob`'s quick fixes for them.
+- With the schema in use, the YAML extension reports missing fields and
+  unknown keys. The extension hides `ob`'s findings for those, so each shows
+  once, and keeps `ob`'s quick fixes for them.
+- A syntax error or a wrong type may show twice, once from each. `ob` reads
+  YAML 1.1 and the YAML extension 1.2, so some are an error for `ob` alone:
+  `id: yes`, a tab after a key.
 - A field that the `api_version` of the plan does not have is reported by
   both, so it may show twice.
 - `ob` lists the ids of a plan only while it is valid YAML, and it is asked

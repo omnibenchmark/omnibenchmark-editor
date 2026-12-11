@@ -25,12 +25,14 @@ export const REPORT_VERSION = 1;
  * What the JSON schema of the plan reports too. With the schema in use, the
  * editor shows the schema's finding and not ob's: it is there at once, and
  * in every editor.
+ *
+ * Not `yaml-syntax` and `invalid-type`: `ob` reads YAML 1.1 and the YAML
+ * extension 1.2, so `id: yes`, a tab after a key or a file of comments is
+ * wrong for `ob` alone. Those may show twice, which beats not at all.
  */
 export const SCHEMA_DUPLICATES: ReadonlySet<string> = new Set([
-  "yaml-syntax",
   "missing-field",
   "unknown-key",
-  "invalid-type",
 ]);
 
 /** The findings in the output of `ob validate plan --format json`. */
@@ -86,6 +88,31 @@ export function withDistinctFixes(findings: Finding[]): Finding[] {
     }
   }
   return kept;
+}
+
+/** The top-level keys that every plan has. */
+const PLAN_KEYS: ReadonlySet<string> = new Set([
+  "id",
+  "benchmarker",
+  "version",
+  "software_backend",
+  "software_environments",
+  "stages",
+]);
+
+/**
+ * Whether the text is clearly no plan: it has top-level keys and none is one
+ * that a plan must have. A file named like a plan may be something else, a
+ * GitHub workflow `benchmark.yml` for one. A plan that is being started,
+ * with no key yet, is not something else.
+ */
+export function looksLikeSomethingElse(text: string): boolean {
+  const keys = [
+    ...text.matchAll(
+      /^(?:"([^"\n]*)"|'([^'\n]*)'|([^\s#'"&*!|>%@`\-?:,[\]{}][^:\n]*?))[ \t]*:(?=\s|$)/gm,
+    ),
+  ].map((match) => match[1] ?? match[2] ?? match[3]);
+  return keys.length > 0 && !keys.some((key) => PLAN_KEYS.has(key));
 }
 
 /** Whether the text has the top-level keys that every plan has. */

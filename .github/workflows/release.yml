@@ -1,0 +1,57 @@
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.rp.outputs.release_created }}
+      tag_name: ${{ steps.rp.outputs.tag_name }}
+    steps:
+      # Opens or updates the release PR: the next version, CHANGELOG.md and
+      # the version of each editor (extra-files in release-please-config.json),
+      # from the commits on main. Merging that PR creates the vX.Y.Z tag and
+      # the GitHub release.
+      #
+      # GitHub starts no workflow for a PR opened with the default token, and
+      # main requires the checks of vscode.yml. With the RELEASE_PLEASE_TOKEN
+      # secret (a GitHub App or fine-grained token: contents and pull requests,
+      # read and write) the release PR runs them. Without it, close and reopen
+      # the release PR to start them.
+      - uses: googleapis/release-please-action@v5
+        id: rp
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+
+  # Attach what users install to the GitHub release.
+  vscode:
+    needs: release-please
+    if: needs.release-please.outputs.release_created
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: vscode
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: vscode/package-lock.json
+      - run: npm ci
+      - name: The extension has the version of the release
+        run: test "v$(jq -r .version package.json)" = "$TAG"
+        env:
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+      - run: npm run package
+      - run: gh release upload "$TAG" *.vsix
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}

@@ -4,3 +4,5 @@ dist/
 *.vsix
 .vscode-test/
 .DS_Store
+# Copied from the top when the extension is packaged.
+vscode/CHANGELOG.md

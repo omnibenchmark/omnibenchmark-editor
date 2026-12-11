@@ -1,0 +1,140 @@
+{
+  "name": "omnibenchmark",
+  "displayName": "OmniBenchmark",
+  "description": "Check and complete OmniBenchmark benchmark plans as you type.",
+  "version": "0.0.1",
+  "publisher": "omnibenchmark",
+  "license": "Apache-2.0",
+  "icon": "images/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/omnibenchmark/omnibenchmark-editor.git",
+    "directory": "vscode"
+  },
+  "homepage": "https://github.com/omnibenchmark/omnibenchmark-editor/tree/main/vscode#readme",
+  "bugs": {
+    "url": "https://github.com/omnibenchmark/omnibenchmark-editor/issues"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Linters",
+    "Programming Languages"
+  ],
+  "keywords": [
+    "omnibenchmark",
+    "benchmark",
+    "yaml"
+  ],
+  "activationEvents": [
+    "onLanguage:yaml"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "The extension runs the ob executable, which a workspace setting may name."
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "ob reads plans from the local file system."
+    }
+  },
+  "main": "./out/src/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "omnibenchmark.validate",
+        "title": "Validate This File as a Plan",
+        "category": "OmniBenchmark"
+      },
+      {
+        "command": "omnibenchmark.reload",
+        "title": "Find ob Again and Reload the Schema",
+        "category": "OmniBenchmark"
+      },
+      {
+        "command": "omnibenchmark.showLog",
+        "title": "Show Log",
+        "category": "OmniBenchmark"
+      }
+    ],
+    "configuration": {
+      "title": "OmniBenchmark",
+      "properties": {
+        "omnibenchmark.obPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "Path to the `ob` executable. When empty, the extension uses the `ob` on `PATH`."
+        },
+        "omnibenchmark.plans.include": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "**/benchmark*.{yaml,yml}"
+          ],
+          "scope": "resource",
+          "markdownDescription": "Glob patterns of the YAML files that are benchmark plans."
+        },
+        "omnibenchmark.plans.detectByContent": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "markdownDescription": "Also treat a YAML file as a plan when it has the top-level keys `stages:` and `software_backend:`."
+        },
+        "omnibenchmark.validate.run": {
+          "type": "string",
+          "enum": [
+            "onType",
+            "onSave",
+            "off"
+          ],
+          "default": "onType",
+          "scope": "resource",
+          "markdownDescription": "When to run `ob validate plan` on a plan."
+        },
+        "omnibenchmark.validate.ignore": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "resource",
+          "markdownDescription": "Diagnostic codes to hide, such as `missing-file` or `deprecated`. `ob validate plan --help` lists the codes."
+        },
+        "omnibenchmark.schema.enable": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "markdownDescription": "Give the schema of the installed `ob` to the YAML extension (`redhat.vscode-yaml`), for completion and hover. Needs an `ob` with `ob schema`."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p .",
+    "watch": "tsc -watch -p .",
+    "test": "npm run compile && node --test \"out/test/*.test.js\"",
+    "package": "cp ../CHANGELOG.md CHANGELOG.md && vsce package --no-dependencies",
+    "vscode:prepublish": "npm run compile",
+    "test:vscode": "npm run compile && node out/test/integration/runTest.js",
+    "lint": "npm run eslint && prettier --check .",
+    "format": "prettier --write .",
+    "eslint": "eslint .",
+    "typecheck": "tsc -p . --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "~1.85.0",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^3.2.0",
+    "eslint": "^9.39.5",
+    "picomatch": "^4.0.7",
+    "prettier": "^3.10.2",
+    "typescript": "^5.4.0",
+    "typescript-eslint": "^8.75.0"
+  }
+}

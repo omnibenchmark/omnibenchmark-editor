@@ -33,7 +33,7 @@ jobs:
       # `ob describe plan --symbols`. Both are on main since omnibenchmark#447
       # and #452; the latest release is tried after it, and has them from the
       # first release after 0.8.2.
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip

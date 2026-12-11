@@ -8,7 +8,8 @@ plans (`benchmark.yaml`) as you type.
   other rule of the plan, at the place that breaks it.
 - **Quick fixes** where `ob` knows one, such as `inptus:` to `inputs:`.
 - **Completion and hover** from the schema of `ob`, through the
-  [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml).
+  [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml),
+  which is installed with this one.
 - **The ids of your plan**: after `inputs:` the outputs it declares are
   offered, after `software_environment:` its environments, and likewise for
   `gather`, `exclude`, `over` and the labels of `requires`. Go to Definition
@@ -28,9 +29,6 @@ for the version you use.
 - `ob` from omnibenchmark 0.8.3 or later. An `ob` from 0.8.1 or 0.8.2 gives
   the diagnostics of a plan alone: `ob schema`, `ob describe plan --symbols`
   and `ob validate module` came in 0.8.3.
-- The [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml),
-  for completion and hover from the schema. Without it the diagnostics, and
-  the completion and hover of ids, still work.
 - Linux or macOS, as `ob` itself. On Windows, use WSL or a remote session.
 
 ## Which `ob` is used
@@ -107,7 +105,7 @@ The tests run a real `ob`, the one on `PATH` or the one `OB` names. It needs
 npm install
 npm run lint          # eslint and prettier
 npm test              # unit tests
-npm run test:vscode   # in a downloaded VS Code, alone and with the YAML extension
+npm run test:vscode   # in a downloaded VS Code, with the schema of ob off and on
 npm run package       # omnibenchmark-<version>.vsix, with the changelog of the repository
 ```
 

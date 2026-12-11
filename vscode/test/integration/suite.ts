@@ -75,7 +75,7 @@ async function showsFindingsWhereTheyAre(): Promise<void> {
     assert.ok(diagnostic, `${code} in ${codes(found)}`);
     return document.getText(diagnostic.range);
   };
-  // Without the YAML extension there is no schema, so every finding shows.
+  // With the schema of ob off, every finding shows.
   assert.deepEqual(codes(found), ALL);
   // After the emoji: ob counts it as one column, the editor as two.
   assert.equal(text("unknown-environment"), "hots");
@@ -165,7 +165,7 @@ async function checksTheConfigurationOfAModule(): Promise<void> {
   assert.equal(document.getText(found[0].range), "gone.py");
   assert.equal(found[0].severity, vscode.DiagnosticSeverity.Error);
 
-  // Without the YAML extension, ob's finding for the misspelled key shows.
+  // With the schema of ob off, ob's finding for the misspelled key shows.
   const typo = await open(path.join("typo", "omnibenchmark.yaml"));
   const [key] = await diagnosticsOf(typo);
   assert.equal(key.code, "missing-field");

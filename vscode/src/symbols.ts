@@ -63,8 +63,11 @@ export function parseSymbols(stdout: string): PlanSymbols {
 }
 
 const KEY = "[A-Za-z_][\\w-]*";
-/** The characters of an id, also of the older ones with `-` and `.`. */
-const ID_CHARACTER = /[\w.-]/;
+/**
+ * The characters of an id: any but the ones that end a plain YAML scalar.
+ * ob takes `données` and `r-env` as ids, so no list of letters will do.
+ */
+const ID_CHARACTER = /[^\s,[\]{}"'#:]/;
 
 /** The id, or the part of one, around `offset`. */
 export function wordAt(text: string, offset: number): { start: number; end: number } {

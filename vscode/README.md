@@ -111,7 +111,9 @@ Install the package with **Extensions: Install from VSIX...**.
 | `src/ob.ts`        | finding and running `ob`                            |
 | `src/findings.ts`  | the JSON of `ob validate plan`                      |
 | `src/positions.ts` | lines and columns of `ob` to offsets in the editor  |
+| `src/symbols.ts`   | the ids of `ob describe plan --symbols`             |
 | `src/schema.ts`    | the schema of `ob` for the YAML extension           |
+| `src/ids.ts`       | completion, definition, references and hover of ids |
 | `src/extension.ts` | the editor: when to check, diagnostics, quick fixes |
 
-Only the last two import `vscode`.
+Only the last three import `vscode`.

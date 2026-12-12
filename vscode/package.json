@@ -2,7 +2,7 @@
   "name": "omnibenchmark",
   "displayName": "OmniBenchmark",
   "description": "Check and complete OmniBenchmark benchmark plans, and check the omnibenchmark.yaml of modules, as you type.",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "publisher": "omnibenchmark",
   "license": "Apache-2.0",
   "icon": "images/icon.png",

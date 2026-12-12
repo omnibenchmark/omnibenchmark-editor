@@ -20,15 +20,19 @@ jobs:
         id: rp
         with:
           token: ${{ github.token }}
-      # GitHub starts no workflow for a PR that the default token opens or
-      # updates, but it does for a workflow_dispatch: run the checks that main
-      # requires on the head of the release PR.
+      # The checks of a PR that the default token opens or updates do not run
+      # on their own, but a workflow_dispatch does: run the checks that main
+      # requires on the head of the release PR. The env of a step is read
+      # before its if, so the PR is parsed in the shell: it is empty when
+      # release-please left the PR as it was.
       - name: Run the checks of the release PR
         if: steps.rp.outputs.prs_created == 'true'
-        run: gh workflow run vscode.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+        run: |
+          branch=$(jq -r .headBranchName <<<"$PR")
+          gh workflow run vscode.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
         env:
           GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ fromJSON(steps.rp.outputs.pr).headBranchName }}
+          PR: ${{ steps.rp.outputs.pr }}
 
   vscode:
     needs: release-please

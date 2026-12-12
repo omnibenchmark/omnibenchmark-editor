@@ -58,6 +58,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Publish to the VS Code Marketplace
+        id: marketplace
         run: npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath "omnibenchmark-${TAG#v}.vsix"
       - name: Publish to Open VSX
+        if: success() || steps.marketplace.outcome == 'failure'
         run: npx --yes ovsx@1.5.0 publish "omnibenchmark-${TAG#v}.vsix" --trusted-publishing

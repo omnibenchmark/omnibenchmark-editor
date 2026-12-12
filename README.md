@@ -57,10 +57,11 @@ The editors are released together, under one version.
 - Merging the release PR tags `vX.Y.Z`, creates the GitHub release and
   attaches the package of each editor.
 - The same run publishes the VS Code extension to the
-  [VS Code Marketplace](https://marketplace.visualstudio.com/vscode) with the
-  `VSCE_PAT` secret, and to [Open VSX](https://open-vsx.org) with the
-  `OVSX_PAT` secret. A registry whose secret is not set is skipped, with a
-  warning.
+  [VS Code Marketplace](https://marketplace.visualstudio.com/vscode) and to
+  [Open VSX](https://open-vsx.org), with trusted publishing: no tokens. Each
+  registry has a trusted-publishing policy for `omnibenchmark/omnibenchmark-editor`
+  and the workflow `release.yml`, on the publisher (Marketplace) or the
+  namespace (Open VSX) `omnibenchmark`.
 - GitHub starts no checks for the release PR, as release-please opens it with
   the default token: the release workflow starts them on its branch each time
   it opens or updates the PR.

@@ -34,6 +34,10 @@ jobs:
     needs: release-please
     if: needs.release-please.outputs.release_created
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      # Trusted publishing to the VS Code Marketplace and Open VSX.
+      id-token: write
     defaults:
       run:
         working-directory: vscode
@@ -54,20 +58,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Publish to the VS Code Marketplace
-        run: |
-          if [ -z "$VSCE_PAT" ]; then
-            echo "::warning::VSCE_PAT is not set: not published to the VS Code Marketplace."
-            exit 0
-          fi
-          npx vsce publish --packagePath "omnibenchmark-${TAG#v}.vsix"
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath "omnibenchmark-${TAG#v}.vsix"
       - name: Publish to Open VSX
-        run: |
-          if [ -z "$OVSX_PAT" ]; then
-            echo "::warning::OVSX_PAT is not set: not published to Open VSX."
-            exit 0
-          fi
-          npx --yes ovsx@1.5.0 publish "omnibenchmark-${TAG#v}.vsix" -p "$OVSX_PAT"
-        env:
-          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: npx --yes ovsx@1.5.0 publish "omnibenchmark-${TAG#v}.vsix" --trusted-publishing

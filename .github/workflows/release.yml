@@ -7,6 +7,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  actions: write
 
 jobs:
   release-please:
@@ -15,29 +16,33 @@ jobs:
       release_created: ${{ steps.rp.outputs.release_created }}
       tag_name: ${{ steps.rp.outputs.tag_name }}
     steps:
-      # Opens or updates the release PR: the next version, CHANGELOG.md and
-      # the version of each editor (extra-files in release-please-config.json),
-      # from the commits on main. Merging that PR creates the vX.Y.Z tag and
-      # the GitHub release.
-      #
-      # GitHub starts no workflow for a PR opened with the default token, and
-      # main requires the checks of vscode.yml. With the RELEASE_PLEASE_TOKEN
-      # secret (a GitHub App or fine-grained token: contents and pull requests,
-      # read and write) the release PR runs them. Without it, close and reopen
-      # the release PR to start them.
       - uses: googleapis/release-please-action@v5
         id: rp
         with:
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          token: ${{ github.token }}
+      # GitHub starts no workflow for a PR that the default token opens or
+      # updates, but it does for a workflow_dispatch: run the checks that main
+      # requires on the head of the release PR.
+      - name: Run the checks of the release PR
+        if: steps.rp.outputs.prs_created == 'true'
+        run: gh workflow run vscode.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ fromJSON(steps.rp.outputs.pr).headBranchName }}
 
-  # Attach what users install to the GitHub release.
   vscode:
     needs: release-please
     if: needs.release-please.outputs.release_created
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      # Trusted publishing to the VS Code Marketplace and Open VSX.
+      id-token: write
     defaults:
       run:
         working-directory: vscode
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -48,10 +53,13 @@ jobs:
       - run: npm ci
       - name: The extension has the version of the release
         run: test "v$(jq -r .version package.json)" = "$TAG"
-        env:
-          TAG: ${{ needs.release-please.outputs.tag_name }}
       - run: npm run package
-      - run: gh release upload "$TAG" *.vsix
+      - run: gh release upload "$TAG" "omnibenchmark-${TAG#v}.vsix"
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release-please.outputs.tag_name }}
+      - name: Publish to the VS Code Marketplace
+        id: marketplace
+        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath "omnibenchmark-${TAG#v}.vsix"
+      - name: Publish to Open VSX
+        if: success() || steps.marketplace.outcome == 'failure'
+        run: npx --yes ovsx@1.5.0 publish "omnibenchmark-${TAG#v}.vsix" --trusted-publishing

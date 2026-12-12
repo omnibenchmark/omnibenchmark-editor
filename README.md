@@ -56,8 +56,15 @@ The editors are released together, under one version.
   [CHANGELOG.md](CHANGELOG.md). Edit the entries there before merging.
 - Merging the release PR tags `vX.Y.Z`, creates the GitHub release and
   attaches the package of each editor.
-- The release PR runs the checks only if the `RELEASE_PLEASE_TOKEN` secret is
-  set. Without it, close and reopen the PR to start them.
+- The same run publishes the VS Code extension to the
+  [VS Code Marketplace](https://marketplace.visualstudio.com/vscode) and to
+  [Open VSX](https://open-vsx.org), with trusted publishing: no tokens. Each
+  registry has a trusted-publishing policy for `omnibenchmark/omnibenchmark-editor`
+  and the workflow `release.yml`, on the publisher (Marketplace) or the
+  namespace (Open VSX) `omnibenchmark`.
+- GitHub starts no checks for the release PR, as release-please opens it with
+  the default token: the release workflow starts them on its branch each time
+  it opens or updates the PR.
 
 Before 1.0.0, a `feat` raises the minor version and a `fix` the patch.
 

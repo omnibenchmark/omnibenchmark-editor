@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -29,10 +30,6 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: vscode/package-lock.json
-      # The tests run a real ob, which needs `ob schema` and
-      # `ob describe plan --symbols`. Both are on main since omnibenchmark#447
-      # and #452; the latest release is tried after it, and has them from the
-      # first release after 0.8.2.
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
@@ -59,7 +56,6 @@ jobs:
         run: test "$(jq -r '."."' ../.release-please-manifest.json)" = "$(jq -r .version package.json)"
       - run: npm run lint
       - run: npm test
-      # On Linux, VS Code needs a display.
       - if: runner.os == 'Linux'
         run: xvfb-run -a npm run test:vscode
       - if: runner.os != 'Linux'

@@ -7,7 +7,6 @@ on:
 permissions:
   contents: write
   pull-requests: write
-  # To start the checks of the release PR.
   actions: write
 
 jobs:
@@ -17,10 +16,6 @@ jobs:
       release_created: ${{ steps.rp.outputs.release_created }}
       tag_name: ${{ steps.rp.outputs.tag_name }}
     steps:
-      # Opens or updates the release PR: the next version, CHANGELOG.md and
-      # the version of each editor (extra-files in release-please-config.json),
-      # from the commits on main. Merging that PR creates the vX.Y.Z tag and
-      # the GitHub release.
       - uses: googleapis/release-please-action@v5
         id: rp
         with:
@@ -35,9 +30,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ fromJSON(steps.rp.outputs.pr).headBranchName }}
 
-  # Attach what users install to the GitHub release, and publish it. A tag
-  # made with the default token starts no workflow, so this is the step that
-  # runs for each new tag.
   vscode:
     needs: release-please
     if: needs.release-please.outputs.release_created
@@ -61,7 +53,6 @@ jobs:
       - run: gh release upload "$TAG" "omnibenchmark-${TAG#v}.vsix"
         env:
           GH_TOKEN: ${{ github.token }}
-      # Each registry is skipped, with a warning, while its token is not set.
       - name: Publish to the VS Code Marketplace
         run: |
           if [ -z "$VSCE_PAT" ]; then

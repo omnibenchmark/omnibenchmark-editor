@@ -7,6 +7,8 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  # To start the checks of the release PR.
+  actions: write
 
 jobs:
   release-please:
@@ -19,16 +21,19 @@ jobs:
       # the version of each editor (extra-files in release-please-config.json),
       # from the commits on main. Merging that PR creates the vX.Y.Z tag and
       # the GitHub release.
-      #
-      # GitHub starts no workflow for a PR opened with the default token, and
-      # main requires the checks of vscode.yml. With the RELEASE_PLEASE_TOKEN
-      # secret (a GitHub App or fine-grained token: contents and pull requests,
-      # read and write) the release PR runs them. Without it, close and reopen
-      # the release PR to start them.
       - uses: googleapis/release-please-action@v5
         id: rp
         with:
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          token: ${{ github.token }}
+      # GitHub starts no workflow for a PR that the default token opens or
+      # updates, but it does for a workflow_dispatch: run the checks that main
+      # requires on the head of the release PR.
+      - name: Run the checks of the release PR
+        if: steps.rp.outputs.prs_created == 'true'
+        run: gh workflow run vscode.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ fromJSON(steps.rp.outputs.pr).headBranchName }}
 
   # Attach what users install to the GitHub release.
   vscode:

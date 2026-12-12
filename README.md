@@ -56,8 +56,9 @@ The editors are released together, under one version.
   [CHANGELOG.md](CHANGELOG.md). Edit the entries there before merging.
 - Merging the release PR tags `vX.Y.Z`, creates the GitHub release and
   attaches the package of each editor.
-- The release PR runs the checks only if the `RELEASE_PLEASE_TOKEN` secret is
-  set. Without it, close and reopen the PR to start them.
+- GitHub starts no checks for the release PR, as release-please opens it with
+  the default token: the release workflow starts them on its branch each time
+  it opens or updates the PR.
 
 Before 1.0.0, a `feat` raises the minor version and a `fix` the patch.
 
